@@ -155,6 +155,14 @@ Data loss prevention controls for regulated environments.
 - Status: released (rustdesk-server 1.1.16-7, rustdesk-api 3.9.0, clients 1.5.0-6). rustdesk-server and rustdesk-api must ship together (migrations 0019 and 0020). Verified on Linux, Windows and macOS (2026-11-06)
 - Design: [design-device-admission.md](design-device-admission.md); works with stock clients
 
+## Web Console
+
+- [x] Devices page: one Actions menu per row (admission, Ask webhook, Reset key) instead of a stack of buttons; Online, Offline or Disabled with the last-seen time; a Hostname column; "Desktop user" for the sysinfo user; admission as a badge with the last webhook result under it
+- [ ] Devices: delete a device. The old Delete button did nothing and was removed; a working one needs an API call and a decision on the device's audit records and owner session
+- [ ] Devices: an Owner column (the user of the device's owner session), so admins do not read the desktop user as the owner
+- [ ] Devices: show the admission column, filter and actions only when device admission is on; the console needs the switch state from the api-server
+- [ ] Devices: a detail view (CPU, memory, client version, owner, admission history)
+
 ## Pagination
 
 Follow the RustDesk Pro API paging (`current`, `pageSize`, `{ total, data }`) on every list, so large fleets stay usable.
