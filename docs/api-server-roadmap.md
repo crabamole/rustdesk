@@ -83,7 +83,7 @@ Spec: [rustdesk-api/docs/audit-api-spec.md](https://github.com/crabamole/rustdes
 - [x] Console page: disconnect an active connection
 - [ ] Console page: date, user and viewer filters, a detail view per record, and full alarm details
 - [ ] CSV export of the audit log
-- [ ] Log retention (purge after N days)
+- [ ] Log retention: a limit in days per kind of log, set in the console (design: [design-audit-retention.md](design-audit-retention.md))
 - [x] Console (admin action) logging: every admin change and CLI admin command (design: [design-console-audit.md](design-console-audit.md))
 - [x] Reject audit records from unregistered devices (spec §12.1); bind audit references to the target device (design: [design-audit-authentication.md](design-audit-authentication.md))
 - [ ] hbbs raw-TCP proxy for api-server calls (spec §2.2; only with `USE_RAW_TCP_FOR_API=Y` or api-server errors)
