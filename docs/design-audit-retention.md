@@ -1,6 +1,6 @@
 # Design: Audit Log Retention
 
-**Status: design.**
+**Status: implemented (rustdesk-api, unreleased).**
 
 ## Goal
 
