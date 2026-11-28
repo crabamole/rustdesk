@@ -34,13 +34,12 @@ One limit in days for each kind of log. 0 keeps every row.
 | `file` | `audit_file` | 365 |
 | `login` | `audit_login` | 365 |
 | `alarm` | `audit_alarm` | 365 |
-| `clipboard` | `audit_clipboard` | 90 |
+| `clipboard` | `audit_clipboard` | 365 |
 | `console` | `audit_console` | 730 |
 
-The clipboard log keeps copied text, so its default is shorter. The console log is the trail of
-administrator actions, so its default is longer.
+The console log is the trail of administrator actions, so its default is longer.
 
-- Stored in `settings`, key `audit_retention`, value JSON such as `{"conn":365,"clipboard":90}`.
+- Stored in `settings`, key `audit_retention`, value JSON such as `{"conn":365,"clipboard":30}`.
   A missing key, or a missing kind in the JSON, takes the default.
 - Each limit is 0 or 7 to 3650 days. Other values are refused with 400.
 - The policy is set in the console only. The chart has no retention values.
