@@ -44,10 +44,14 @@ Two keys, both normal options (`KEYS_SETTINGS` in `libs/base`), both in the cons
 - `one-way-clipboard-redirection` moves from `KEYS_BUILDIN_SETTINGS` to `KEYS_SETTINGS`, so it
   resolves in the normal order above. A pushed value replaces the installer default. An
   installer that keeps the key in `override-settings` wins over the server, as for every key.
-- Our installer moves the key to `default-settings` = `Y`. A device that has no server value
-  (first start before the first heartbeat, api-server down) stays one-way.
-- The device reads both keys at each offer and each request, so a change applies to open
-  sessions too.
+- Our installer moves the key to `default-settings` = `Y` (`res/custom/rustdesk.json`, signed
+  again into `rustdesk.txt` with the custom-client key and checked with `verify.sh`). A device
+  that has no server value (first start before the first heartbeat, api-server down) stays
+  one-way.
+- Closing applies at once: the device checks both keys at each request and gives an empty reply
+  when the direction is closed. Opening applies to sessions that start after the change: the
+  device decides at session start whether the session gets offers, as it decides the clipboard
+  subscription today.
 - The limit applies to device → viewer only. Viewer → device does not change.
 
 ### Flow with `N`
@@ -60,7 +64,8 @@ The device does not push. It uses the messages of viewer → device in the rever
 3. A program on the viewer computer reads the clipboard (a paste). The viewer sends
    `ClipboardRequest { seq, format: Text }`.
 4. The device checks the policy and `seq`, reads its clipboard text at that moment, cuts it to
-   the limit, and sends `ClipboardReply`. A stale `seq` or a closed direction gives an empty
+   the limit, and sends `ClipboardReply` with the original size in the new field
+   `uint64 orig_size = 3`. A stale `seq` or a closed direction gives an empty
    reply.
 5. The viewer writes the text to the waiting program.
 
@@ -85,15 +90,19 @@ Rules:
 ### Viewer
 
 - **Native** (Windows, macOS, Linux X11): a viewer-side owner of the lazy entry, built on the
-  providers in `src/server/lazy_clipboard/` (place the entry, call back on a read). It runs in the
+  providers in `src/server/lazy_clipboard/` (place the entry, call back on a read). The X11 and
+  macOS providers call the device hub directly today, and the Windows provider can start once per
+  process; a small change passes the read callback in, as `win.rs` does, so the viewer and the
+  device use the same providers. It runs in the
   viewer process, as the user, so the Windows `--cm` path is not needed. The last offer from any
   session wins the viewer clipboard. The request goes to the session that sent it; when it closes,
   the entry goes.
 - The viewer's clipboard listener already skips entries with the owner marker, so device text is
   not offered to another device.
 - On a reply whose text is shorter than the original size, the session window shows the
-  "Clipboard" dialog (type `custom-nook-nocancel-hasclose`): "Clipboard text truncated to N KiB."
-  The reply carries the original size for this.
+  "Clipboard" dialog (type `custom-nook-nocancel-hasclose`), from the new translation key
+  `clipboard_text_truncated_tip` followed by the limit: "Clipboard text was cut to the size
+  limit: 4 KiB". The reply's `orig_size` tells the viewer.
 - **Web**: not changed. It never requests, so it gets no device text.
 - **Android, iOS, Wayland viewers**: no provider, no request, no text.
 
@@ -130,6 +139,7 @@ console Clipboard tab shows the direction, the size and the truncation.
 - The web viewer cannot copy text from the device, even with `N`. Use the native viewer.
 - Android, iOS and Wayland viewers cannot copy text from the device.
 - A viewer older than this release gets no device text with `N`.
+- Opening the direction does not reach sessions that are already open; they need a reconnect.
 - A pushed value stays on the device, also after a restart. When the console sets a key back to
   "not set", devices keep the last value; "reset" (`""`) returns them to the installer value.
 - A local administrator on the device can change the options file. This applies to every policy
@@ -149,6 +159,9 @@ console Clipboard tab shows the direction, the size and the truncation.
 - `connection.rs`: the one-way check reads the normal option.
 - Clipboard service: with `N`, offers instead of pushes. With `Y`, not changed.
 - Viewer: a new lazy entry owner; the viewer → device path does not change.
+- Providers (`x11.rs`, `mac.rs`, `win.rs`): the read callback becomes a parameter. The device
+  passes the same function it calls today.
+- `message.proto`: `ClipboardReply` gets `orig_size`; older peers ignore it.
 
 ## Version Pairing
 
