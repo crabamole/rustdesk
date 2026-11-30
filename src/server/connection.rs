@@ -1671,6 +1671,52 @@ impl Connection {
         });
     }
 
+    /// Answers a viewer's request for the device's clipboard text and audits the text sent
+    /// (docs/design-clipboard-device-to-viewer.md).
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn answer_clipboard_request(&self, req: base::message_proto::ClipboardRequest) {
+        use super::lazy_clipboard::to_viewer;
+        let Some(tx) = self.inner.tx.clone() else { return };
+        let open = self.should_handle_text_clipboard_message() && self.can_sub_clipboard_service();
+        let url = crate::get_audit_server(
+            Config::get_option("api-server"),
+            Config::get_option("custom-rendezvous-server"),
+            "clipboard".to_owned(),
+        );
+        let mut record = json!({
+            "id": Config::get_id(),
+            "uuid": crate::encode64(hbb_common::get_uuid()),
+            "peer_id": self.lr.my_id,
+            "conn_id": self.inner.id(),
+            "type": to_viewer::AUDIT_TYPE,
+            "format": "text",
+            "info": json!({ "ip": self.ip, "name": self.lr.my_name }).to_string(),
+            "nonce": uuid::Uuid::new_v4().to_string(),
+        });
+        let rt = hbb_common::tokio::runtime::Handle::current();
+        let spawned = std::thread::Builder::new()
+            .name("clipboard-to-viewer".into())
+            .spawn(move || {
+                let (msg, sent) = to_viewer::answer(&req, open);
+                tx.send((Instant::now(), Arc::new(msg))).ok();
+                let Some(sent) = sent.filter(|_| !url.is_empty()) else { return };
+                record["size"] = json!(sent.size);
+                record["orig_size"] = json!(sent.orig_size);
+                record["truncated"] = json!(sent.size < sent.orig_size);
+                rt.spawn(async move {
+                    allow_err!(Self::post_audit_async(url, record).await);
+                });
+            });
+        if let Err(e) = spawned {
+            hbb_common::throttled_log!(
+                Duration::from_secs(60),
+                error,
+                "clipboard to viewer: failed to start a read: {}",
+                e
+            );
+        }
+    }
+
     fn post_alarm_audit(&self, typ: AlarmAuditType, info: Value) {
         let url = crate::get_audit_server(
             Config::get_option("api-server"),
@@ -3544,6 +3590,10 @@ impl Connection {
                     if let Some(arrival) = super::lazy_clipboard::on_reply(self.inner.id(), reply) {
                         self.post_clipboard_audit(arrival);
                     }
+                }
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                Some(message::Union::ClipboardRequest(req)) => {
+                    self.answer_clipboard_request(req);
                 }
                 #[cfg(any(target_os = "windows", feature = "unix-file-copy-paste"))]
                 Some(message::Union::Cliprdr(clip)) => {

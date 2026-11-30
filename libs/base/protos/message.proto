@@ -374,6 +374,9 @@ message ClipboardRequest {
 message ClipboardReply {
   uint32 seq = 1;
   Clipboard clipboard = 2;
+  // Device → viewer (docs/design-clipboard-device-to-viewer.md): bytes of the device's text before
+  // the size limit cut it.
+  uint64 orig_size = 3;
 }
 
 enum FileType {

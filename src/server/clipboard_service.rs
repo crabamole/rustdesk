@@ -331,6 +331,20 @@ impl Handler {
     }
 }
 
+/// The clipboard as the service reads it, for a viewer's request
+/// (docs/design-clipboard-device-to-viewer.md); `None` when empty, marked or unreadable.
+#[cfg(not(target_os = "android"))]
+pub fn read_clipboard_msg() -> Option<Message> {
+    let mut handler = Handler {
+        ctx: None,
+        #[cfg(target_os = "windows")]
+        stream: None,
+        #[cfg(target_os = "windows")]
+        rt: None,
+    };
+    handler.get_clipboard_msg()
+}
+
 #[cfg(target_os = "android")]
 fn run(sp: EmptyExtraFieldService) -> ResultType<()> {
     CLIPBOARD_SERVICE_OK.store(sp.ok(), Ordering::SeqCst);

@@ -21,6 +21,7 @@ mod mac;
 mod win_text;
 #[cfg(any(target_os = "windows", test))]
 pub mod cm;
+pub mod to_viewer;
 
 /// How long an app on the device waits for the viewer's reply.
 #[cfg(not(target_os = "macos"))]
