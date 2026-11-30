@@ -34,7 +34,7 @@ const TEXT_FORMATS: [ClipboardFormat; 3] =
 
 /// Places and removes the lazy entry on the OS clipboard.
 pub trait Provider: Send {
-    /// Replaces the clipboard with an entry that offers `formats`; its data comes from [`fetch`].
+    /// Replaces the clipboard with an entry that offers `formats`; its data comes from the provider's fetch callback.
     fn place(&mut self, formats: &[ClipboardFormat]) -> ResultType<()>;
     /// Removes the entry if the clipboard still holds it.
     fn clear(&mut self);

@@ -48,8 +48,8 @@ Two keys, both normal options (`KEYS_SETTINGS` in `libs/base`), both in the cons
   again into `rustdesk.txt` with the custom-client key and checked with `verify.sh`). A device
   that has no server value (first start before the first heartbeat, api-server down) stays
   one-way.
-- Closing applies at once: the device checks both keys at each request and gives an empty reply
-  when the direction is closed. Opening applies to sessions that start after the change: the
+- Closing applies at once: the device stops sending offers, and it checks both keys at each
+  request and gives an empty reply when the direction is closed. Opening applies to sessions that start after the change: the
   device decides at session start whether the session gets offers, as it decides the clipboard
   subscription today.
 - The limit applies to device → viewer only. Viewer → device does not change.
@@ -153,6 +153,9 @@ console Clipboard tab shows the direction, the size and the truncation.
 - Device text on the viewer cannot be pasted into another device.
 - A background clipboard reader on the viewer computer (a clipboard manager) reads the entry at
   once, so the transfer is eager there. The audit records it.
+- An Android device build would still push clipboard text with `N`: the Android clipboard service
+  is unchanged. We ship no Android device build, and stock Android builds ignore the pushed option.
+- A reply that reaches the viewer after its timeout is still in the audit log as sent.
 
 ## Regression Surface
 

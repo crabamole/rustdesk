@@ -85,6 +85,9 @@ fn run(sp: EmptyExtraFieldService) -> ResultType<()> {
                     handler.check_clipboard_file();
                     continue;
                 }
+                if super::connection::is_one_way_clipboard() {
+                    continue;
+                }
                 if let Some(msg) = handler.get_clipboard_msg() {
                     // Device text goes to a viewer only on request (docs/design-clipboard-device-to-viewer.md).
                     if let Some(offer) = super::lazy_clipboard::to_viewer::offer_for(&msg) {

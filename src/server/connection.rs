@@ -6735,7 +6735,7 @@ pub enum FileAuditType {
 
 /// `one-way-clipboard-redirection` in the order `Config::get_option` reads it (override, pushed,
 /// default). A pushed `""` (console "Device default") stands for the installer's default.
-fn is_one_way_clipboard() -> bool {
+pub(crate) fn is_one_way_clipboard() -> bool {
     let k = keys::OPTION_ONE_WAY_CLIPBOARD_REDIRECTION;
     let default = config::DEFAULT_SETTINGS.read().unwrap().get(k).cloned();
     one_way(&Config::get_option(k), default.as_deref())
