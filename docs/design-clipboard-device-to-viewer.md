@@ -140,6 +140,8 @@ console Clipboard tab shows the direction, the size and the truncation.
 - Android, iOS and Wayland viewers cannot copy text from the device.
 - A viewer older than this release gets no device text with `N`.
 - Opening the direction does not reach sessions that are already open; they need a reconnect.
+- A pushed `""` (console "reset") is stored by the device because `default-settings` has a value;
+  the device reads `""` for `one-way-clipboard-redirection` as the installer value, not as `N`.
 - A pushed value stays on the device, also after a restart. When the console sets a key back to
   "not set", devices keep the last value; "reset" (`""`) returns them to the installer value.
 - A local administrator on the device can change the options file. This applies to every policy
@@ -166,8 +168,8 @@ console Clipboard tab shows the direction, the size and the truncation.
 ## Version Pairing
 
 Clients (next release) and rustdesk-api (next release). An older api-server does not list the
-keys, so the direction stays as the installer sets it. A device on an older api-server drops
-`type` 2 records it cannot store (one error line).
+keys, so the direction stays as the installer sets it. An older api-server stores `type` 2
+records without `orig_size` and `truncated`.
 
 ## Testing
 
