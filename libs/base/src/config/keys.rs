@@ -139,6 +139,7 @@ pub const OPTION_HIDE_HELP_CARDS: &str = "hide-help-cards";
 pub const OPTION_DEFAULT_CONNECT_PASSWORD: &str = "default-connect-password";
 pub const OPTION_HIDE_TRAY: &str = "hide-tray";
 pub const OPTION_ONE_WAY_CLIPBOARD_REDIRECTION: &str = "one-way-clipboard-redirection";
+pub const OPTION_CLIPBOARD_TEXT_MAX_SIZE: &str = "clipboard-text-max-size";
 pub const OPTION_ALLOW_LOGON_SCREEN_PASSWORD: &str = "allow-logon-screen-password";
 pub const OPTION_ALLOW_DEEP_LINK_PASSWORD: &str = "allow-deep-link-password";
 pub const OPTION_ALLOW_DEEP_LINK_SERVER_SETTINGS: &str = "allow-deep-link-server-settings";
@@ -331,6 +332,8 @@ pub const KEYS_SETTINGS: &[&str] = &[
     OPTION_ALLOW_AUTO_UPDATE,
     OPTION_ALLOW_KCP_CC,
     OPTION_ALLOW_WEBRTC_CC,
+    OPTION_ONE_WAY_CLIPBOARD_REDIRECTION,
+    OPTION_CLIPBOARD_TEXT_MAX_SIZE,
 ];
 
 // BUILDIN_SETTINGS
@@ -353,7 +356,6 @@ pub const KEYS_BUILDIN_SETTINGS: &[&str] = &[
     OPTION_HIDE_HELP_CARDS,
     OPTION_DEFAULT_CONNECT_PASSWORD,
     OPTION_HIDE_TRAY,
-    OPTION_ONE_WAY_CLIPBOARD_REDIRECTION,
     OPTION_ALLOW_LOGON_SCREEN_PASSWORD,
     OPTION_ALLOW_DEEP_LINK_PASSWORD,
     OPTION_ALLOW_DEEP_LINK_SERVER_SETTINGS,

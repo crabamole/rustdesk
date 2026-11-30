@@ -2406,7 +2406,7 @@ impl Connection {
     fn can_sub_clipboard_service(&self) -> bool {
         self.clipboard_enabled()
             && self.peer_keyboard_enabled()
-            && crate::get_builtin_option(keys::OPTION_ONE_WAY_CLIPBOARD_REDIRECTION) != "Y"
+            && !is_one_way_clipboard()
     }
 
     fn audio_enabled(&self) -> bool {
@@ -6672,6 +6672,22 @@ pub enum FileAuditType {
     RemoteReceive = 1,
 }
 
+/// `one-way-clipboard-redirection` in the order `Config::get_option` reads it (override, pushed,
+/// default). A pushed `""` (console "Device default") stands for the installer's default.
+fn is_one_way_clipboard() -> bool {
+    let k = keys::OPTION_ONE_WAY_CLIPBOARD_REDIRECTION;
+    let default = config::DEFAULT_SETTINGS.read().unwrap().get(k).cloned();
+    one_way(&Config::get_option(k), default.as_deref())
+}
+
+fn one_way(value: &str, default: Option<&str>) -> bool {
+    if value.is_empty() {
+        default == Some("Y")
+    } else {
+        value == "Y"
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FileActionLog {
@@ -7329,6 +7345,27 @@ fn wildcard_match(pattern: &str, text: &str) -> bool {
 mod test {
     #[allow(unused)]
     use super::*;
+
+    #[test]
+    fn one_way_clipboard_is_a_normal_option() {
+        use hbb_common::config::{DEFAULT_SETTINGS, OVERWRITE_SETTINGS};
+        let k = keys::OPTION_ONE_WAY_CLIPBOARD_REDIRECTION;
+        assert!(keys::KEYS_SETTINGS.contains(&k) && !keys::KEYS_BUILDIN_SETTINGS.contains(&k));
+        assert!(keys::KEYS_SETTINGS.contains(&keys::OPTION_CLIPBOARD_TEXT_MAX_SIZE));
+        // A pushed value, the middle layer of Config::get_option: "" stands for the default.
+        assert!(!one_way("N", Some("Y")));
+        assert!(one_way("Y", None));
+        assert!(one_way("", Some("Y")));
+        assert!(!one_way("", None));
+        // The installer's default-settings, then its override-settings on top.
+        DEFAULT_SETTINGS.write().unwrap().insert(k.to_owned(), "Y".to_owned());
+        let by_default = is_one_way_clipboard();
+        OVERWRITE_SETTINGS.write().unwrap().insert(k.to_owned(), "N".to_owned());
+        let by_override = is_one_way_clipboard();
+        DEFAULT_SETTINGS.write().unwrap().remove(k);
+        OVERWRITE_SETTINGS.write().unwrap().remove(k);
+        assert!(by_default && !by_override);
+    }
 
     // The registry is process-global and the harness runs tests in parallel threads, so every
     // test that admits connections holds this first; a poisoned lock is still a lock.

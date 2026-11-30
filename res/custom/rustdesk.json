@@ -1,9 +1,11 @@
 {
   "app-name": "cRustDesk",
+  "default-settings": {
+    "one-way-clipboard-redirection": "Y"
+  },
   "override-settings": {
     "allow-websocket": "Y",
     "direct-server": "N",
-    "one-way-clipboard-redirection": "Y",
     "enable-file-transfer": "N",
     "enable-remote-printer": "N",
     "enable-record-session": "N",
