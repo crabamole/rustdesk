@@ -31,7 +31,7 @@ No record for:
 
 - a request that times out, an empty reply, or a reply after the connection closed;
 - clipboard files: they stay in the file audit, as upstream;
-- the device → viewer direction: the device build locks it (one-way clipboard).
+- the device → viewer direction: a separate record, `type` 2 ([design-clipboard-device-to-viewer.md](design-clipboard-device-to-viewer.md)).
 
 A program that reads the clipboard in the background (a security tool, a clipboard manager)
 causes an arrival too, so it is recorded: text did enter the device.

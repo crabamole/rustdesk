@@ -1,6 +1,6 @@
 # Design: Device → Viewer Clipboard Text on Request
 
-**Status: design, not implemented.**
+**Status: implemented locally (clients and rustdesk-api); not released.**
 
 ## Goal
 
