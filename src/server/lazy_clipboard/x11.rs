@@ -1,6 +1,6 @@
 //! X11: our own CLIPBOARD owner answers `SelectionRequest` with the viewer's data, fetched only
 //! then.
-use super::{fetch, Provider};
+use super::{Fetch, Provider};
 use base::message_proto::ClipboardFormat;
 use hbb_common::{bail, log, ResultType};
 use std::{
@@ -55,7 +55,7 @@ struct Incr {
 }
 
 impl X11Provider {
-    pub fn start() -> ResultType<Self> {
+    pub fn start(fetch: Fetch) -> ResultType<Self> {
         let (conn, screen) = x11rb::connect(None)?;
         let conn = Arc::new(conn);
         let root = conn.setup().roots[screen].root;
@@ -79,7 +79,7 @@ impl X11Provider {
         let (c, f) = (conn.clone(), formats.clone());
         std::thread::Builder::new()
             .name("lazy-clipboard-x11".into())
-            .spawn(move || serve(c, atoms, f))?;
+            .spawn(move || serve(c, atoms, f, fetch))?;
         Ok(Self { conn, window, atoms, formats })
     }
 }
@@ -109,7 +109,12 @@ impl Provider for X11Provider {
     }
 }
 
-fn serve(conn: Arc<RustConnection>, atoms: Atoms, formats: Arc<Mutex<Vec<ClipboardFormat>>>) {
+fn serve(
+    conn: Arc<RustConnection>,
+    atoms: Atoms,
+    formats: Arc<Mutex<Vec<ClipboardFormat>>>,
+    fetch: Fetch,
+) {
     let chunk = (conn.maximum_request_bytes() / 2).min(256 * 1024);
     let mut incr: HashMap<(Window, u32), Incr> = HashMap::new();
     loop {
@@ -121,7 +126,7 @@ fn serve(conn: Arc<RustConnection>, atoms: Atoms, formats: Arc<Mutex<Vec<Clipboa
             }
         };
         let r = match event {
-            Event::SelectionRequest(req) => answer(&conn, &atoms, &formats, &mut incr, chunk, req),
+            Event::SelectionRequest(req) => answer(&conn, &atoms, &formats, &fetch, &mut incr, chunk, req),
             Event::SelectionClear(e) => {
                 let still_ours = conn
                     .get_selection_owner(atoms.CLIPBOARD)
@@ -159,6 +164,7 @@ fn answer(
     conn: &RustConnection,
     atoms: &Atoms,
     formats: &Mutex<Vec<ClipboardFormat>>,
+    fetch: &Fetch,
     incr: &mut HashMap<(Window, u32), Incr>,
     chunk: usize,
     req: SelectionRequestEvent,

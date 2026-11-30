@@ -40,6 +40,9 @@ pub trait Provider: Send {
     fn clear(&mut self);
 }
 
+/// Gets the data for a format a program reads; blocks until it arrives or times out.
+pub type Fetch = Arc<dyn Fn(ClipboardFormat) -> Option<Vec<u8>> + Send + Sync>;
+
 /// Viewer text that arrived for an open request (docs/design-clipboard-monitoring.md).
 #[derive(Debug, PartialEq)]
 pub struct Arrival {
@@ -165,7 +168,7 @@ fn hub() -> &'static Mutex<Option<Hub>> {
 fn start_provider() -> Option<Box<dyn Provider>> {
     #[cfg(target_os = "linux")]
     if crate::platform::linux::is_x11() {
-        return match x11::X11Provider::start() {
+        return match x11::X11Provider::start(Arc::new(fetch)) {
             Ok(p) => Some(Box::new(p)),
             Err(e) => {
                 log::error!("lazy clipboard: X11 provider did not start: {}", e);
@@ -193,7 +196,7 @@ fn start_provider() -> Option<Box<dyn Provider>> {
         }
     };
     #[cfg(target_os = "macos")]
-    return match mac::MacProvider::start() {
+    return match mac::MacProvider::start(Arc::new(fetch)) {
         Ok(p) => Some(Box::new(p)),
         Err(e) => {
             log::error!("lazy clipboard: macOS provider did not start: {}", e);
@@ -201,6 +204,39 @@ fn start_provider() -> Option<Box<dyn Provider>> {
         }
     };
     log::info!("lazy clipboard: no provider on this platform");
+    None
+}
+
+/// A provider in the viewer process whose reads `fetch` answers
+/// (docs/design-clipboard-device-to-viewer.md); `None` on Wayland or when it does not start.
+#[allow(unreachable_code)]
+pub fn start_viewer_provider(fetch: Fetch) -> Option<Box<dyn Provider>> {
+    #[cfg(target_os = "linux")]
+    if crate::platform::linux::is_x11() {
+        return match x11::X11Provider::start(fetch) {
+            Ok(p) => Some(Box::new(p)),
+            Err(e) => {
+                log::error!("viewer clipboard: X11 provider did not start: {}", e);
+                None
+            }
+        };
+    }
+    #[cfg(target_os = "windows")]
+    return match win::WindowsProvider::start(fetch) {
+        Ok(p) => Some(Box::new(p)),
+        Err(e) => {
+            log::error!("viewer clipboard: Windows provider did not start: {}", e);
+            None
+        }
+    };
+    #[cfg(target_os = "macos")]
+    return match mac::MacProvider::start(fetch) {
+        Ok(p) => Some(Box::new(p)),
+        Err(e) => {
+            log::error!("viewer clipboard: macOS provider did not start: {}", e);
+            None
+        }
+    };
     None
 }
 

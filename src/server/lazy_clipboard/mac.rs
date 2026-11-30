@@ -1,6 +1,6 @@
 //! macOS: one pasteboard item whose text types come from a data provider; macOS calls it, on the
 //! main thread, when an app reads a type.
-use super::{fetch, Provider};
+use super::{Fetch, Provider};
 use base::message_proto::ClipboardFormat;
 use hbb_common::{log, ResultType};
 use objc2::{
@@ -30,7 +30,7 @@ declare_class!(
     }
 
     impl DeclaredClass for TextProvider {
-        type Ivars = ();
+        type Ivars = Fetch;
     }
 
     unsafe impl NSObjectProtocol for TextProvider {}
@@ -44,13 +44,13 @@ declare_class!(
             item: &NSPasteboardItem,
             r#type: &NSPasteboardType,
         ) {
-            provide(item, r#type);
+            provide(item, r#type, self.ivars());
         }
     }
 );
 
-fn new_provider() -> Id<TextProvider> {
-    let this = TextProvider::alloc().set_ivars(());
+fn new_provider(fetch: &Fetch) -> Id<TextProvider> {
+    let this = TextProvider::alloc().set_ivars(fetch.clone());
     unsafe { msg_send_id![super(this), init] }
 }
 
@@ -63,7 +63,7 @@ unsafe fn pasteboard_type(format: ClipboardFormat) -> Option<&'static NSPasteboa
     }
 }
 
-unsafe fn provide(item: &NSPasteboardItem, r#type: &NSPasteboardType) {
+unsafe fn provide(item: &NSPasteboardItem, r#type: &NSPasteboardType, fetch: &Fetch) {
     let Some(format) = [ClipboardFormat::Text, ClipboardFormat::Rtf, ClipboardFormat::Html]
         .into_iter()
         .find(|f| pasteboard_type(*f).map_or(false, |t| t == r#type))
@@ -85,11 +85,11 @@ pub struct MacProvider {
 }
 
 impl MacProvider {
-    pub fn start() -> ResultType<Self> {
+    pub fn start(fetch: Fetch) -> ResultType<Self> {
         let (tx, rx) = mpsc::channel();
         std::thread::Builder::new()
             .name("lazy-clipboard-mac".into())
-            .spawn(move || serve(rx))?;
+            .spawn(move || serve(rx, fetch))?;
         Ok(Self { tx })
     }
 }
@@ -107,7 +107,7 @@ impl Provider for MacProvider {
 
 /// Writes on its own thread: macOS calls the provider on the main thread, which must stay free
 /// while the hub lock is held.
-fn serve(rx: mpsc::Receiver<Command>) {
+fn serve(rx: mpsc::Receiver<Command>, fetch: Fetch) {
     // The change count after our write, and the provider the item refers to.
     let mut placed: Option<(isize, Id<TextProvider>)> = None;
     for command in rx {
@@ -115,7 +115,7 @@ fn serve(rx: mpsc::Receiver<Command>) {
             let pasteboard = NSPasteboard::generalPasteboard();
             match command {
                 Command::Place(formats) => {
-                    let provider = new_provider();
+                    let provider = new_provider(&fetch);
                     let types = NSArray::from_vec(
                         formats
                             .iter()

@@ -1,11 +1,11 @@
 //! Windows: a message-only window owns the clipboard with delayed rendering; `WM_RENDERFORMAT`
 //! fetches the viewer's data only when an app reads a format.
-use super::{win_text, Provider};
+use super::{win_text, Fetch, Provider};
 use base::message_proto::ClipboardFormat;
 use hbb_common::{anyhow::anyhow, bail, log, ResultType};
 use std::{
     ptr::{null, null_mut},
-    sync::{mpsc, Arc, Mutex, OnceLock},
+    sync::{mpsc, Arc, Mutex},
     time::Duration,
 };
 use winapi::{
@@ -21,9 +21,10 @@ use winapi::{
         },
         winuser::{
             CloseClipboard, CreateWindowExW, DefWindowProcW, DispatchMessageW, EmptyClipboard,
-            GetClipboardOwner, GetMessageW, OpenClipboard, PostMessageW, RegisterClassW,
-            RegisterClipboardFormatW, SetClipboardData, TranslateMessage, CF_UNICODETEXT,
-            HWND_MESSAGE, MSG, WM_APP, WM_RENDERALLFORMATS, WM_RENDERFORMAT, WNDCLASSW,
+            GetClipboardOwner, GetMessageW, GetWindowLongPtrW, OpenClipboard, PostMessageW,
+            RegisterClassW, RegisterClipboardFormatW, SetClipboardData, SetWindowLongPtrW,
+            TranslateMessage, CF_UNICODETEXT, GWLP_USERDATA, HWND_MESSAGE, MSG, WM_APP,
+            WM_RENDERALLFORMATS, WM_RENDERFORMAT, WNDCLASSW,
         },
     },
 };
@@ -33,9 +34,6 @@ const WM_CLEAR: UINT = WM_APP + 2;
 /// `RUSTDESK_CLIPBOARD_OWNER_FORMAT` and the marker of an entry the device placed.
 const OWNER_FORMAT: &str = "dyn.com.rustdesk.owner";
 const HOST_OWNER_DATA: [u8; 1] = [0b01];
-
-/// Gets the viewer's data for a format an app reads; blocks until it arrives or times out.
-pub type Fetch = Arc<dyn Fn(ClipboardFormat) -> Option<Vec<u8>> + Send + Sync>;
 
 struct Shared {
     rtf: UINT,
@@ -62,11 +60,9 @@ impl Shared {
     }
 }
 
-/// The window procedure has no context pointer, so the one provider keeps its state here.
-static SHARED: OnceLock<Shared> = OnceLock::new();
-
 pub struct WindowsProvider {
     hwnd: usize,
+    shared: Arc<Shared>,
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -83,22 +79,20 @@ fn register(name: &str) -> ResultType<UINT> {
 
 impl WindowsProvider {
     pub fn start(fetch: Fetch) -> ResultType<Self> {
-        let shared = Shared {
+        let shared = Arc::new(Shared {
             rtf: register("Rich Text Format")?,
             html: register("HTML Format")?,
             owner: register(OWNER_FORMAT)?,
             offered: Mutex::new(Vec::new()),
             fetch,
-        };
-        if SHARED.set(shared).is_err() {
-            bail!("the Windows provider started twice");
-        }
+        });
         let (tx, rx) = mpsc::channel();
+        let window_shared = shared.clone();
         std::thread::Builder::new()
             .name("lazy-clipboard-win".into())
-            .spawn(move || serve(tx))?;
+            .spawn(move || serve(tx, window_shared))?;
         let hwnd = rx.recv()??;
-        Ok(Self { hwnd })
+        Ok(Self { hwnd, shared })
     }
 
     fn post(&self, msg: UINT) -> ResultType<()> {
@@ -111,20 +105,17 @@ impl WindowsProvider {
 
 impl Provider for WindowsProvider {
     fn place(&mut self, formats: &[ClipboardFormat]) -> ResultType<()> {
-        let Some(shared) = SHARED.get() else { bail!("no provider state") };
-        *shared.offered.lock().unwrap() = formats.to_vec();
+        *self.shared.offered.lock().unwrap() = formats.to_vec();
         self.post(WM_PLACE)
     }
 
     fn clear(&mut self) {
-        if let Some(shared) = SHARED.get() {
-            shared.offered.lock().unwrap().clear();
-        }
+        self.shared.offered.lock().unwrap().clear();
         self.post(WM_CLEAR).ok();
     }
 }
 
-fn serve(tx: mpsc::Sender<ResultType<usize>>) {
+fn serve(tx: mpsc::Sender<ResultType<usize>>, shared: Arc<Shared>) {
     let class = wide("CrabamoleLazyClipboard");
     let hwnd = unsafe {
         let instance = GetModuleHandleW(null());
@@ -155,6 +146,8 @@ fn serve(tx: mpsc::Sender<ResultType<usize>>) {
             .ok();
         return;
     }
+    // The window procedure has no other context; each window keeps its provider's state.
+    unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, Arc::into_raw(shared) as isize) };
     tx.send(Ok(hwnd as usize)).ok();
     let mut msg: MSG = unsafe { std::mem::zeroed() };
     while unsafe { GetMessageW(&mut msg, null_mut(), 0, 0) } > 0 {
@@ -166,7 +159,8 @@ fn serve(tx: mpsc::Sender<ResultType<usize>>) {
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: UINT, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    let Some(shared) = SHARED.get() else {
+    let shared = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Shared;
+    let Some(shared) = shared.as_ref() else {
         return DefWindowProcW(hwnd, msg, wparam, lparam);
     };
     match msg {
