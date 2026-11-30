@@ -400,6 +400,8 @@ pub struct Connection {
     show_my_cursor: bool,
     // by peer
     disable_clipboard: bool,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    clipboard_reading: Arc<AtomicBool>,
     // by peer
     disable_audio: bool,
     // by peer
@@ -614,6 +616,8 @@ impl Connection {
             #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
             enable_file_transfer: false,
             disable_clipboard: false,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            clipboard_reading: Default::default(),
             disable_keyboard: false,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             show_my_cursor: false,
@@ -1677,6 +1681,10 @@ impl Connection {
     fn answer_clipboard_request(&self, req: base::message_proto::ClipboardRequest) {
         use super::lazy_clipboard::to_viewer;
         let Some(tx) = self.inner.tx.clone() else { return };
+        let Some(reading) = to_viewer::Reading::start(&self.clipboard_reading) else {
+            tx.send((Instant::now(), Arc::new(to_viewer::answer(&req, false).0))).ok();
+            return;
+        };
         let open = self.should_handle_text_clipboard_message() && self.can_sub_clipboard_service();
         let url = crate::get_audit_server(
             Config::get_option("api-server"),
@@ -1697,8 +1705,11 @@ impl Connection {
         let spawned = std::thread::Builder::new()
             .name("clipboard-to-viewer".into())
             .spawn(move || {
+                let _reading = reading;
                 let (msg, sent) = to_viewer::answer(&req, open);
-                tx.send((Instant::now(), Arc::new(msg))).ok();
+                if tx.send((Instant::now(), Arc::new(msg))).is_err() {
+                    return;
+                }
                 let Some(sent) = sent.filter(|_| !url.is_empty()) else { return };
                 record["size"] = json!(sent.size);
                 record["orig_size"] = json!(sent.orig_size);

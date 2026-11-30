@@ -10,7 +10,13 @@ use hbb_common::{
     compress::{compress as compress_func, decompress},
     config::Config,
 };
-use std::time::Duration;
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 
 /// The audit `type` of text sent to a viewer (`FileAuditType` has 0 and 1).
 pub const AUDIT_TYPE: i8 = 2;
@@ -20,6 +26,24 @@ pub const AUDIT_TYPE: i8 = 2;
 pub struct Sent {
     pub size: usize,
     pub orig_size: usize,
+}
+
+/// One clipboard read in flight per connection: the read blocks, and a viewer sends requests at any
+/// rate. The flag clears when the guard drops.
+pub struct Reading(Arc<AtomicBool>);
+
+impl Reading {
+    /// `None` while another read for the same flag runs.
+    pub fn start(flag: &Arc<AtomicBool>) -> Option<Self> {
+        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).ok()?;
+        Some(Self(flag.clone()))
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 /// The offer number: it changes with every change of the device clipboard.
@@ -155,6 +179,16 @@ mod tests {
         assert_eq!(content(r), "x".repeat(4096).into_bytes());
         assert_eq!(sent, Some(Sent { size: 4096, orig_size: 5120 }));
         assert_eq!(reply(7, "hi", None).1, Some(Sent { size: 2, orig_size: 2 }));
+    }
+
+    #[test]
+    fn a_second_read_on_a_connection_waits_for_the_first_to_end() {
+        let flag = Arc::new(AtomicBool::new(false));
+        let first = Reading::start(&flag);
+        assert!(first.is_some());
+        assert!(Reading::start(&flag).is_none());
+        drop(first);
+        assert!(Reading::start(&flag).is_some());
     }
 
     #[test]
