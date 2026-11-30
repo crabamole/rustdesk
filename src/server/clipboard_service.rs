@@ -86,7 +86,10 @@ fn run(sp: EmptyExtraFieldService) -> ResultType<()> {
                     continue;
                 }
                 if let Some(msg) = handler.get_clipboard_msg() {
-                    sp.send(msg);
+                    // Device text goes to a viewer only on request (docs/design-clipboard-device-to-viewer.md).
+                    if let Some(offer) = super::lazy_clipboard::to_viewer::offer_for(&msg) {
+                        sp.send(offer);
+                    }
                 }
             }
             // Host startup state must not supersede a client's explicit initial snapshot.

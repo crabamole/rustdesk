@@ -4,7 +4,7 @@
 use crate::clipboard::clipboard_listener;
 use base::{
     config::keys,
-    message_proto::{message, Clipboard, ClipboardFormat, ClipboardReply, ClipboardRequest, Message},
+    message_proto::{message, Clipboard, ClipboardFormat, ClipboardOffer, ClipboardReply, ClipboardRequest, Message},
 };
 use hbb_common::{
     compress::{compress as compress_func, decompress},
@@ -88,6 +88,19 @@ fn text_of(msg: &Message) -> Option<String> {
         .find(|c| c.format.enum_value() == Ok(ClipboardFormat::Text))?;
     let bytes = if c.compress { decompress(&c.content) } else { c.content.to_vec() };
     String::from_utf8(bytes).ok()
+}
+
+/// The offer for a clipboard message the service read: `Text` only, without the text. `None` when
+/// it holds no text; the owner marker of a viewer's entry already made the read empty.
+pub fn offer_for(msg: &Message) -> Option<Message> {
+    text_of(msg).filter(|t| !t.is_empty())?;
+    let mut offer = Message::new();
+    offer.set_clipboard_offer(ClipboardOffer {
+        seq: seq(),
+        formats: vec![ClipboardFormat::Text.into()],
+        ..Default::default()
+    });
+    Some(offer)
 }
 
 /// The reply to a viewer's request. The text goes only when the direction is `open`, the request is
@@ -200,5 +213,21 @@ mod tests {
             assert!(reply_of(&msg).clipboard.content.is_empty());
             assert_eq!(sent, None);
         }
+    }
+
+    #[test]
+    fn an_offer_names_text_only() {
+        use base::message_proto::MultiClipboards;
+        let text = Clipboard { content: b"abc".to_vec().into(), format: ClipboardFormat::Text.into(), ..Default::default() };
+        let image = Clipboard { content: vec![1, 2].into(), format: ClipboardFormat::ImagePng.into(), ..Default::default() };
+        let mut msg = Message::new();
+        msg.set_multi_clipboards(MultiClipboards { clipboards: vec![text, image.clone()], ..Default::default() });
+        let Some(Some(message::Union::ClipboardOffer(offer))) = offer_for(&msg).map(|m| m.union) else {
+            panic!("no offer");
+        };
+        assert_eq!((offer.seq, offer.formats), (seq(), vec![ClipboardFormat::Text.into()]));
+        let mut images = Message::new();
+        images.set_multi_clipboards(MultiClipboards { clipboards: vec![image], ..Default::default() });
+        assert!(offer_for(&images).is_none());
     }
 }
