@@ -838,5 +838,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Please select Android → media.", "Моля, изберете Android → media."),
         ("Trust duration (days)", "Срок на доверие (дни)"),
         ("Renew trust", "Подновяване на доверието"),
+        ("clipboard_text_truncated_tip", ""),
     ].iter().cloned().collect();
 }

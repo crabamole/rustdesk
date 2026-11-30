@@ -106,6 +106,8 @@ pub mod io_loop;
 pub mod screenshot;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod clipboard_offer;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod lazy_clipboard_viewer;
 
 pub const MILLI1: Duration = Duration::from_millis(1);
 pub const SEC30: Duration = Duration::from_secs(30);

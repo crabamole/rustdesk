@@ -450,6 +450,8 @@ impl<T: InvokeUiSession> Remote<T> {
                 self.handler.on_establish_connection_error(err.to_string());
             }
         }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        crate::client::lazy_clipboard_viewer::on_close(&self.sender);
         self.handle_disconnected(round);
         #[cfg(target_os = "android")]
         for job in &mut self.write_jobs {
@@ -1971,6 +1973,27 @@ impl<T: InvokeUiSession> Remote<T> {
                         let reply = crate::client::clipboard_offer::reply_msg(&req, sent, allowed);
                         sender.send(Data::Message(reply)).ok();
                     });
+                }
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                Some(message::Union::ClipboardOffer(offer)) => {
+                    let allowed = {
+                        let lc = self.handler.lc.read().unwrap();
+                        !lc.disable_clipboard.v && !lc.view_only.v
+                    } && self.handler.is_text_clipboard_required();
+                    if allowed {
+                        crate::client::lazy_clipboard_viewer::on_offer(&self.sender, offer);
+                    }
+                }
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                Some(message::Union::ClipboardReply(reply)) => {
+                    if let Some(size) = crate::client::lazy_clipboard_viewer::on_reply(&self.sender, reply) {
+                        self.handler.msgbox(
+                            "custom-nook-nocancel-hasclose",
+                            "Clipboard",
+                            &crate::client::lazy_clipboard_viewer::truncated_tip(size),
+                            "",
+                        );
+                    }
                 }
                 #[cfg(any(target_os = "windows", feature = "unix-file-copy-paste"))]
                 Some(message::Union::Cliprdr(clip)) => {
