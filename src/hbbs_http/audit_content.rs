@@ -1,15 +1,15 @@
 //! Clipboard text for the api-server's audit export (rustdesk-api docs/design-audit-export.md):
-//! the heartbeat says whether to send it and its cap; the clipboard audit call carries it.
+//! the heartbeat says whether to send it and the SIEM payload limit; the clipboard audit call carries it.
 #![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 use base::message_proto::{message, Message};
 use hbb_common::compress::decompress;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// The api-server's JSON body limit.
+/// The api-server's JSON body limit; a call is never larger.
 const BODY_LIMIT: usize = 2 * 1024 * 1024;
 
-/// Content cap in bytes from the last heartbeat; 0 while off.
+/// The SIEM payload limit in bytes from the last heartbeat; 0 while off.
 static MAX: AtomicUsize = AtomicUsize::new(0);
 
 /// Takes the heartbeat's `audit_content`; a missing or malformed field (older api-server) turns it off.
@@ -48,21 +48,40 @@ pub fn add(record: &mut Value, data: &[u8]) {
     }
 }
 
+/// Adds the text, cut at a character boundary so that the JSON-encoded call fits `max` (the SIEM
+/// payload limit, at most 2 MiB; `BODY_LIMIT` guards a larger value); `content_truncated` says whether it was cut.
 fn with_content(record: &mut Value, data: &[u8], max: usize) {
     if data.is_empty() {
         return;
     }
+    let limit = max.min(BODY_LIMIT);
     let text = String::from_utf8_lossy(data);
-    let sent = cut(&text, max);
+    record["content"] = json!("");
+    // "false" is one byte longer than "true", so this length holds for both.
+    record["content_truncated"] = json!(false);
+    let empty = record.to_string().len();
+    let fits = |n: usize| empty.saturating_add(json_len(cut(&text, n))).saturating_sub(2) <= limit;
+    let mut n = text.len();
+    if !fits(n) {
+        let (mut lo, mut hi) = (0, n);
+        while lo < hi {
+            let mid = lo + (hi - lo + 1) / 2;
+            if fits(mid) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        n = lo;
+    }
+    let sent = cut(&text, n);
     record["content"] = json!(sent);
     record["content_truncated"] = json!(sent.len() < text.len());
-    if record.to_string().len() > BODY_LIMIT {
-        if let Some(fields) = record.as_object_mut() {
-            fields.remove("content");
-            fields.remove("content_truncated");
-        }
-        record["content_dropped"] = json!(true);
-    }
+}
+
+/// Bytes of `s` as a JSON string, quotes included.
+fn json_len(s: &str) -> usize {
+    serde_json::to_string(s).map_or(usize::MAX, |j| j.len())
 }
 
 /// The longest prefix of `text` within `max` bytes that ends on a character boundary.
@@ -92,22 +111,34 @@ mod tests {
     }
 
     #[test]
-    fn content_is_cut_at_a_character_boundary() {
-        let mut rec = json!({"type": 1});
-        with_content(&mut rec, "aé".as_bytes(), 2);
-        assert_eq!((rec["content"].as_str(), rec["content_truncated"].as_bool()), (Some("a"), Some(true)));
+    fn content_within_the_limit_is_whole_and_a_cut_ends_on_a_character_boundary() {
         let mut rec = json!({"type": 2});
-        with_content(&mut rec, b"abc", 3);
+        with_content(&mut rec, b"abc", 1024);
         assert_eq!((rec["content"].as_str(), rec["content_truncated"].as_bool()), (Some("abc"), Some(false)));
+        let max = json!({"type": 1, "content": "a", "content_truncated": true}).to_string().len() + 1;
+        let mut rec = json!({"type": 1});
+        with_content(&mut rec, "aé".as_bytes(), max);
+        assert_eq!((rec["content"].as_str(), rec["content_truncated"].as_bool()), (Some("a"), Some(true)));
     }
 
     #[test]
-    fn content_over_the_request_limit_is_dropped() {
-        // 1 MiB of control characters is 6 MiB as JSON escapes.
-        let mut rec = json!({"type": 1});
-        with_content(&mut rec, &vec![1u8; 1024 * 1024], 1024 * 1024);
-        assert!(rec.get("content").is_none() && rec.get("content_truncated").is_none());
-        assert_eq!(rec["content_dropped"], true);
+    fn the_json_call_fits_the_limit_and_content_is_never_dropped() {
+        // A control character is 6 bytes as a JSON escape: the encoded size counts, not the text.
+        for (data, max) in [
+            (vec![1u8; 100_000], 16 * 1024),
+            ("é".repeat(600_000).into_bytes(), 1024 * 1024),
+            (vec![1u8; 1024 * 1024], 2 * 1024 * 1024),
+            // A server that sends more than 2 MiB: the device's own request limit still holds.
+            (vec![1u8; 1024 * 1024], 5 * 1024 * 1024),
+        ] {
+            let limit = max.min(BODY_LIMIT);
+            let mut rec = json!({"type": 1, "info": "{}"});
+            with_content(&mut rec, &data, max);
+            let len = rec.to_string().len();
+            assert!(len <= limit && len > limit - 16, "{len} for a limit of {limit}");
+            assert_eq!(rec["content_truncated"], true);
+            assert!(rec.get("content_dropped").is_none());
+        }
     }
 
     #[test]
