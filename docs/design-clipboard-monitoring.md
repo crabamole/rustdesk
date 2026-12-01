@@ -100,3 +100,11 @@ clipboard records.
 - The api-server stores what the device reports; the size is the device's figure.
 - A reply that arrives in the moment between a request's timeout and its removal is recorded,
   although the program got nothing.
+
+## Audit export of the text
+
+When the api-server exports audit records and its administrator turned on clipboard content,
+the heartbeat answer carries `audit_content` `{"on": true, "max": <bytes>}`. The device then adds
+`content` (cut to `max` at a character boundary) and `content_truncated` to its clipboard audit
+call, for `type` 1 and `type` 2, or `content_dropped` when the call would exceed 2 MiB. The
+api-server never stores the text (rustdesk-api `docs/design-audit-export.md`).
