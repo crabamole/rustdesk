@@ -31,7 +31,7 @@ it to each table:
 
 | Kind | Table |
 |---|---|
-| `conn` | `audit_conn` |
+| `conn` | `audit_conn_event` |
 | `file` | `audit_file` |
 | `login` | `audit_login` |
 | `alarm` | `audit_alarm` |

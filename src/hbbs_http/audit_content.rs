@@ -63,7 +63,7 @@ fn with_content(record: &mut Value, data: &[u8], max: usize) {
     let fits = |n: usize| empty.saturating_add(json_len(cut(&text, n))).saturating_sub(2) <= limit;
     let mut n = text.len();
     if !fits(n) {
-        let (mut lo, mut hi) = (0, n);
+        let (mut lo, mut hi) = (0, n.min(limit));
         while lo < hi {
             let mid = lo + (hi - lo + 1) / 2;
             if fits(mid) {
