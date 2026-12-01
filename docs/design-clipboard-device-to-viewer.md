@@ -41,6 +41,8 @@ Two keys, both normal options (`KEYS_SETTINGS` in `libs/base`), both in the cons
 | `one-way-clipboard-redirection` | `Y`, `N` | the installer's value; upstream default `N` |
 | `clipboard-text-max-size` | `1K`, `4K`, `16K`, `64K`, `256K`, `1M`, `unlimited` | no limit, as upstream |
 
+`clipboard-text-max-size` limits both directions: the viewer → device cut is in `docs/design-clipboard-on-request.md` (Rules).
+
 - `one-way-clipboard-redirection` moves from `KEYS_BUILDIN_SETTINGS` to `KEYS_SETTINGS`, so it
   resolves in the normal order above. A pushed value replaces the installer default. An
   installer that keeps the key in `override-settings` wins over the server, as for every key.
@@ -52,7 +54,7 @@ Two keys, both normal options (`KEYS_SETTINGS` in `libs/base`), both in the cons
   request and gives an empty reply when the direction is closed. Opening applies to sessions that start after the change: the
   device decides at session start whether the session gets offers, as it decides the clipboard
   subscription today.
-- The limit applies to device → viewer only. Viewer → device does not change.
+- The limit applies to both directions (see above).
 
 ### Flow with `N`
 
@@ -71,7 +73,7 @@ The device does not push. It uses the messages of viewer → device in the rever
 
 Rules:
 
-- Text only. RTF, HTML, images and files are not offered.
+- Text only. RTF, HTML, images and files are not offered. The reasons are in `docs/design-clipboard-on-request.md` (Why the clipboard is plain text).
 - The device does not offer text that came from a viewer (its own lazy entry, with the owner
   marker).
 - The gates do not change: clipboard on, the connection's clipboard permission, keyboard

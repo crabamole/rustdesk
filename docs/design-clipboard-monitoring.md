@@ -47,6 +47,8 @@ causes an arrival too, so it is recorded: text did enter the device.
   "type": 1,
   "format": "text",
   "size": 123,
+  "orig_size": 123,
+  "truncated": false,
   "info": "{\"ip\":\"203.0.113.5\",\"name\":\"alice-laptop\"}",
   "nonce": "<uuidv4>"
 }
@@ -55,8 +57,10 @@ causes an arrival too, so it is recorded: text did enter the device.
 | Field | Meaning |
 |---|---|
 | `type` | 1: viewer → device, as `RemoteReceive` in the file audit. Kept so the other direction can be added without a schema change. |
-| `format` | `text`, `rtf` or `html`: the format the program asked for |
-| `size` | bytes of the text after decompression |
+| `format` | `text` (devices before plain text only also sent `rtf` or `html`) |
+| `size` | bytes of the text after decompression and the device's size limit |
+| `orig_size` | bytes the viewer sent, before the device's size limit cut them |
+| `truncated` | `true` when the device's size limit cut the text |
 | `info` | JSON string: viewer `ip` and `name`, as in the file audit |
 
 The transport contract is the file audit's: `nonce` deduplication, an empty body when stored,
@@ -104,7 +108,8 @@ clipboard records.
 ## Audit export of the text
 
 When the api-server exports audit records and its administrator turned on clipboard content,
-the heartbeat answer carries `audit_content` `{"on": true, "max": <bytes>}`. The device then adds
-`content` (cut to `max` at a character boundary) and `content_truncated` to its clipboard audit
-call, for `type` 1 and `type` 2, or `content_dropped` when the call would exceed 2 MiB. The
+the heartbeat answer carries `audit_content` `{"on": true, "max": <bytes>}`, where `max` is the
+SIEM payload limit. The device then adds `content` and `content_truncated` to its clipboard audit
+call, for `type` 1 and `type` 2. It cuts the text at a character boundary so that the
+JSON-encoded call fits `max`, which is at most 2 MiB. It never drops the content. The
 api-server never stores the text (rustdesk-api `docs/design-audit-export.md`).

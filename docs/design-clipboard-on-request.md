@@ -11,7 +11,7 @@ background (security tools, clipboard managers) can cause it before a paste. The
 ([design-clipboard-monitoring.md](design-clipboard-monitoring.md)) builds on this: a transfer
 then means a program on the device read the clipboard.
 
-Scope: plain text, RTF and HTML, viewer → device. File copy and the device → viewer direction do
+Scope: plain text, viewer → device. File copy and the device → viewer direction do
 not change.
 
 ## Today
@@ -33,7 +33,7 @@ not change.
 New messages in `message.proto`, in the `Message` union:
 
 - `ClipboardOffer { uint32 seq; repeated ClipboardFormat formats; }`, viewer → device. Format
-  names only: `Text`, `Rtf`, `Html`.
+  names only: `Text`.
 - `ClipboardRequest { uint32 seq; ClipboardFormat format; }`, device → viewer, when a program on
   the device reads the clipboard.
 - `ClipboardReply { uint32 seq; Clipboard clipboard; }`, viewer → device. The `clipboard` is
@@ -63,10 +63,26 @@ set it.
   the device clears its entry.
 - A request waits up to 5 s (2 s on macOS) for the reply; on a timeout the program on the device
   gets empty data.
+- The device cuts the reply's data to the device policy `clipboard-text-max-size` before the
+  program reads it, at a character boundary. The clipboard audit record (`type` 1) has `orig_size` (the bytes the viewer sent) and
+  `truncated`. Older devices do not cut.
+- The clipboard is plain text in both directions. Viewers offer only the Text format. A device
+  ignores an RTF or HTML offer or reply from an older viewer; only text goes on its clipboard.
 - `seq` grows with each offer. The viewer answers a request for an older `seq` with an empty
   reply, so a paste never gets content copied after that offer.
 - The gates do not change: clipboard on, the connection's clipboard permission, Remote
   connections only.
+
+Why the clipboard is plain text:
+- Users expect a copy and paste to behave the same way in both directions. Device to viewer is
+  already text only.
+- The controls on clipboard data are the direction switch, the size limit and the audit. They do
+  not depend on the format, so RTF and HTML add no control; they only add more bytes.
+- With text only, a cut at the size limit always gives valid text. A cut RTF or HTML document can
+  lose its end markup.
+- Every clipboard audit record has the same format, which makes SIEM rules simpler.
+- If users later ask for formatting, a device policy key can add it, with plain text as the
+  default. Choosing text only now does not prevent that.
 
 ### Device
 
@@ -78,9 +94,9 @@ run today. The providers run there too, except on an installed Windows device (s
 
 | Platform | Place the entry | When a program reads it |
 |---|---|---|
-| Windows | A message-only window on its own thread owns the clipboard: `SetClipboardData(fmt, NULL)` for `CF_UNICODETEXT`, `"Rich Text Format"` and `"HTML Format"`, plus the owner marker with data. place and clear only post a message to that thread. On an installed device `--server` runs as SYSTEM, and Microsoft Defender reads a delayed text entry owned by a SYSTEM process at once, so the user's `--cm` process owns the window: `--server` sends it the offered formats over the existing `_cm` IPC (`LazyClipboard` messages), and the entry goes when that IPC connection ends. A portable copy runs as the user and keeps the window in `--server`. | `WM_RENDERFORMAT`: request, wait, `SetClipboardData` (UTF-16 text, `CF_HTML` header added to the fragment). With `--cm` as the owner, the request goes to `--server` over `_cm`, which asks the viewer and sends the data back. `WM_RENDERALLFORMATS`: render nothing. |
-| macOS | A worker thread writes one `NSPasteboardItem`: a data provider for `public.utf8-plain-text`, `public.rtf`, `public.html`, and the owner marker with data. | `provideDataForType` (on the main thread): request, wait up to 2 s, set the data. |
-| Linux X11 | Our own `CLIPBOARD` selection owner (`x11rb`); `TARGETS` from the offer | `SelectionRequest` for `UTF8_STRING`, `text/plain;charset=utf-8`, `text/rtf`, `text/html`: request, wait, reply; INCR for large data |
+| Windows | A message-only window on its own thread owns the clipboard: `SetClipboardData(fmt, NULL)` for `CF_UNICODETEXT`, plus the owner marker with data. place and clear only post a message to that thread. On an installed device `--server` runs as SYSTEM, and Microsoft Defender reads a delayed text entry owned by a SYSTEM process at once, so the user's `--cm` process owns the window: `--server` sends it the offered formats over the existing `_cm` IPC (`LazyClipboard` messages), and the entry goes when that IPC connection ends. A portable copy runs as the user and keeps the window in `--server`. | `WM_RENDERFORMAT`: request, wait, `SetClipboardData` (UTF-16 text). With `--cm` as the owner, the request goes to `--server` over `_cm`, which asks the viewer and sends the data back. `WM_RENDERALLFORMATS`: render nothing. |
+| macOS | A worker thread writes one `NSPasteboardItem`: a data provider for `public.utf8-plain-text`, and the owner marker with data. | `provideDataForType` (on the main thread): request, wait up to 2 s, set the data. |
+| Linux X11 | Our own `CLIPBOARD` selection owner (`x11rb`); `TARGETS` from the offer | `SelectionRequest` for `UTF8_STRING`, `text/plain;charset=utf-8`: request, wait, reply; INCR for large data |
 
 Wayland is not implemented: Wayland devices do not set the flag.
 
@@ -99,9 +115,9 @@ the transfer eager again.
   pointer enters the session view and before it forwards Ctrl/Cmd+V, it reads the browser
   clipboard locally (`navigator.clipboard.read()`, or `readText()`; 300 ms limit) and offers only
   when the text is not empty and differs from the last text it offered or the device sent. The
-  offer lists `Text`, and `Html` only when the clipboard holds HTML. Ctrl/Cmd+V waits for this
-  read, then goes to the device. Nothing is sent with the offer. On a request it reads the one
-  format again. When the browser refuses a read (Firefox and Safari without a user gesture) it
+  viewer offers only Text. Ctrl/Cmd+V waits for this
+  read, then goes to the device. Nothing is sent with the offer. On a request it reads the text
+  again. When the browser refuses a read (Firefox and Safari without a user gesture) it
   offers nothing or sends an empty reply, and shows "This browser does not allow paste into the
   remote device" once per connection. To a device without the flag it shows the note above once
   per connection. No fallback. The current send goes.
@@ -165,7 +181,7 @@ client on either side, text paste does not work. The release notes and `UPGRADIN
 - Rust unit: offer state, `seq` and the owner connection; timeout and empty reply; stale `seq`;
   the entry cleared when the connection closes; eager text ignored; the owner-marker check; the
   `--server` → `--cm` messages and their replies matched by id.
-- Web unit: offer on pointer enter and on Ctrl/Cmd+V only for new text, `Html` only when present,
+- Web unit: offer on pointer enter and on Ctrl/Cmd+V only for new text, only `Text`,
   the key after the offer; reply on request; no offer, empty reply and the note when the read
   fails; the note for a device without the flag.
 - e2e: web Chromium (clipboard permission) → Ubuntu VM (X11): after a copy the device log shows no
