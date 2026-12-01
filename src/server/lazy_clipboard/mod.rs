@@ -48,6 +48,8 @@ pub type Fetch = Arc<dyn Fn(ClipboardFormat) -> Option<Vec<u8>> + Send + Sync>;
 pub struct Arrival {
     pub format: ClipboardFormat,
     pub size: usize,
+    /// Bytes the viewer sent, before the device's size limit cut them.
+    pub orig_size: usize,
     /// The received data (text, RTF or HTML), for the audit export's clipboard content.
     pub data: Vec<u8>,
 }
@@ -57,6 +59,7 @@ impl std::fmt::Debug for Arrival {
         f.debug_struct("Arrival")
             .field("format", &self.format)
             .field("size", &self.size)
+            .field("orig_size", &self.orig_size)
             .field("data_len", &self.data.len())
             .finish()
     }
@@ -156,7 +159,8 @@ impl Hub {
             let waiter = self.waiters.remove(i);
             let data = content(reply.clipboard.clone().unwrap_or_default()).unwrap_or_default();
             waiter.tx.send(reply.clipboard.unwrap_or_default()).ok();
-            return (!data.is_empty()).then(|| Arrival { format: waiter.format, size: data.len(), data });
+            let orig_size = usize::try_from(reply.orig_size).unwrap_or(usize::MAX).max(data.len());
+            return (!data.is_empty()).then(|| Arrival { format: waiter.format, size: data.len(), orig_size, data });
         }
         None
     }
@@ -265,7 +269,28 @@ pub fn on_offer(conn_id: i32, tx: Option<Sender>, offer: ClipboardOffer) {
 }
 
 pub fn on_reply(conn_id: i32, reply: ClipboardReply) -> Option<Arrival> {
+    use base::config::keys;
+    use hbb_common::config::Config;
+    let reply = limit_reply(reply, to_viewer::max_size(&Config::get_option(keys::OPTION_CLIPBOARD_TEXT_MAX_SIZE)));
     hub().lock().unwrap().as_mut()?.reply(conn_id, reply)
+}
+
+/// The viewer's reply with its data cut to `max` bytes (`clipboard-text-max-size`) before a program on
+/// the device reads it, on a character boundary when the data is UTF-8. `orig_size` becomes the size
+/// the viewer sent.
+fn limit_reply(mut reply: ClipboardReply, max: Option<usize>) -> ClipboardReply {
+    let Some(clipboard) = reply.clipboard.as_mut() else { return reply };
+    let data = if clipboard.compress { decompress(&clipboard.content) } else { clipboard.content.to_vec() };
+    reply.orig_size = data.len() as u64;
+    if let Some(max) = max.filter(|m| *m < data.len()) {
+        let end = match std::str::from_utf8(&data) {
+            Ok(text) => to_viewer::cut(text, Some(max)).len(),
+            Err(_) => max,
+        };
+        clipboard.compress = false;
+        clipboard.content = data[..end].to_vec().into();
+    }
+    reply
 }
 
 pub fn on_close(conn_id: i32) {
@@ -441,7 +466,7 @@ mod tests {
 
     #[test]
     fn the_debug_output_of_an_arrival_leaves_out_the_data() {
-        let a = Arrival { format: ClipboardFormat::Text, size: 6, data: b"secret".to_vec() };
+        let a = Arrival { format: ClipboardFormat::Text, size: 6, orig_size: 6, data: b"secret".to_vec() };
         assert!(!format!("{a:?}").contains("secret"));
     }
 
@@ -450,7 +475,7 @@ mod tests {
         let mut hub = arrival_hub();
         assert_eq!(
             hub.reply(1, reply(1, ClipboardFormat::Text, "hello")),
-            Some(Arrival { format: ClipboardFormat::Text, size: 5, data: b"hello".to_vec() })
+            Some(Arrival { format: ClipboardFormat::Text, size: 5, orig_size: 5, data: b"hello".to_vec() })
         );
         assert_eq!(hub.reply(1, reply(1, ClipboardFormat::Text, "hello")), None);
     }
@@ -473,6 +498,39 @@ mod tests {
             content: hbb_common::compress::compress(b"hello").into(),
             ..Default::default()
         });
-        assert_eq!(hub.reply(1, r), Some(Arrival { format: ClipboardFormat::Text, size: 5, data: b"hello".to_vec() }));
+        assert_eq!(hub.reply(1, r), Some(Arrival { format: ClipboardFormat::Text, size: 5, orig_size: 5, data: b"hello".to_vec() }));
+    }
+
+    #[test]
+    fn a_reply_over_the_limit_reaches_the_app_cut_and_the_arrival_keeps_the_original_size() {
+        let (mut hub, _) = fake_hub();
+        let (tx, _rx) = unbounded_channel();
+        hub.offer(7, tx, offer(3, &[ClipboardFormat::Text]));
+        let pending = hub.request(ClipboardFormat::Text).unwrap();
+        let arrival = hub.reply(7, limit_reply(reply(3, ClipboardFormat::Text, &"é".repeat(600)), Some(1024))).unwrap();
+        assert_eq!(content(pending.rx.try_recv().unwrap()), Some("é".repeat(512).into_bytes()));
+        assert_eq!((arrival.size, arrival.orig_size), (1024, 1200));
+    }
+
+    #[test]
+    fn a_compressed_reply_is_cut_after_decompression() {
+        let mut r = reply(1, ClipboardFormat::Text, "");
+        r.clipboard = MessageField::some(Clipboard {
+            format: ClipboardFormat::Text.into(),
+            compress: true,
+            content: hbb_common::compress::compress("x".repeat(5120).as_bytes()).into(),
+            ..Default::default()
+        });
+        let r = limit_reply(r, Some(4096));
+        assert_eq!(r.orig_size, 5120);
+        assert_eq!(content(r.clipboard.clone().unwrap_or_default()), Some("x".repeat(4096).into_bytes()));
+    }
+
+    #[test]
+    fn a_reply_within_the_limit_or_without_one_is_unchanged() {
+        for max in [None, Some(5)] {
+            let r = limit_reply(reply(1, ClipboardFormat::Text, "hello"), max);
+            assert_eq!((content(r.clipboard.clone().unwrap_or_default()), r.orig_size), (Some(b"hello".to_vec()), 5));
+        }
     }
 }

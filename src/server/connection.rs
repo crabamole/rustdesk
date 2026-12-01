@@ -1667,6 +1667,8 @@ impl Connection {
             "type": FileAuditType::RemoteReceive as i8,
             "format": format,
             "size": arrival.size,
+            "orig_size": arrival.orig_size,
+            "truncated": arrival.size < arrival.orig_size,
             "info": json!({ "ip": self.ip, "name": self.lr.my_name }).to_string(),
             "nonce": uuid::Uuid::new_v4().to_string(),
         });
