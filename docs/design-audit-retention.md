@@ -70,7 +70,7 @@ updates nothing. With a minimum of 7 days this is rare.
 
 ## 4. Console
 
-The console's "Server settings" page has a "Retention" section: one number field with the default
+The console's "Audit settings" page has an "Audit retention" section: one number field with the default
 as a hint, a Save button, and the time and counts of the last purge.
 
 ## 5. Tests
