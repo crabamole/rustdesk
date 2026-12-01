@@ -44,12 +44,22 @@ pub trait Provider: Send {
 pub type Fetch = Arc<dyn Fn(ClipboardFormat) -> Option<Vec<u8>> + Send + Sync>;
 
 /// Viewer text that arrived for an open request (docs/design-clipboard-monitoring.md).
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
 pub struct Arrival {
     pub format: ClipboardFormat,
     pub size: usize,
     /// The received data (text, RTF or HTML), for the audit export's clipboard content.
     pub data: Vec<u8>,
+}
+
+impl std::fmt::Debug for Arrival {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Arrival")
+            .field("format", &self.format)
+            .field("size", &self.size)
+            .field("data_len", &self.data.len())
+            .finish()
+    }
 }
 
 struct Offer {
@@ -427,6 +437,12 @@ mod tests {
         hub.offer(1, tx, offer(1, &[ClipboardFormat::Text]));
         hub.request(ClipboardFormat::Text).unwrap();
         hub
+    }
+
+    #[test]
+    fn the_debug_output_of_an_arrival_leaves_out_the_data() {
+        let a = Arrival { format: ClipboardFormat::Text, size: 6, data: b"secret".to_vec() };
+        assert!(!format!("{a:?}").contains("secret"));
     }
 
     #[test]
