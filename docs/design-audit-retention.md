@@ -5,7 +5,7 @@
 ## Goal
 
 The audit logs do not grow without limit. An administrator sets in the console how many days
-each kind of log is kept. Reasonable defaults apply until an administrator changes them.
+the audit logs are kept. A default applies until an administrator changes it.
 
 ## Today
 
@@ -26,37 +26,36 @@ This change is its own commit, before the retention work. The other text timesta
 
 ## 2. Policy
 
-One limit in days for each kind of log. 0 keeps every row.
+One limit in days for every audit log: `days`, default 365. 0 keeps every row. The purge applies
+it to each table:
 
-| Key | Table | Default |
-|---|---|---|
-| `conn` | `audit_conn` | 365 |
-| `file` | `audit_file` | 365 |
-| `login` | `audit_login` | 365 |
-| `alarm` | `audit_alarm` | 365 |
-| `clipboard` | `audit_clipboard` | 365 |
-| `console` | `audit_console` | 730 |
+| Kind | Table |
+|---|---|
+| `conn` | `audit_conn` |
+| `file` | `audit_file` |
+| `login` | `audit_login` |
+| `alarm` | `audit_alarm` |
+| `clipboard` | `audit_clipboard` |
+| `console` | `audit_console` |
 
-The console log is the trail of administrator actions, so its default is longer.
-
-- Stored in `settings`, key `audit_retention`, value JSON such as `{"conn":365,"clipboard":30}`.
-  A missing key, or a missing kind in the JSON, takes the default.
-- Each limit is 0 or 7 to 3650 days. Other values are refused with 400.
+- Stored in `settings`, key `audit_retention`, value `{"days":365}`. A missing key, or a value
+  without `days`, takes the default.
+- The limit is 0 or 7 to 3650 days. Other values are refused with 400.
 - The policy is set in the console only. The chart has no retention values.
 
 **API** (administrators only):
 
-- `GET /api/audit/retention`: the limit of each kind, whether it is the default, and the last purge
-  (time and rows deleted for each kind).
-- `PUT /api/audit/retention`: body `{"conn":365,...}`; a kind left out keeps its value. Each change
-  is written to `audit_console` with the old and the new values.
+- `GET /api/audit/retention`: `days`, `default`, and the last purge (time and rows deleted for
+  each kind).
+- `PUT /api/audit/retention`: body `{"days":365}`. Each change is written to `audit_console` with
+  the old and the new values.
 
 ## 3. Purge
 
 - The api-server starts a task one minute after start and then once an hour.
 - With several replicas, each replica asks for `pg_try_advisory_lock`; only the replica that gets
   it purges, and it releases the lock after the run.
-- For each kind with a limit above 0, it deletes in batches of 10,000 rows until no row is older
+- When the limit is above 0, it deletes from each table in batches of 10,000 rows until no row is older
   than the limit:
   `DELETE FROM <table> WHERE ctid IN (SELECT ctid FROM <table> WHERE created_at < now() - <days> LIMIT 10000)`.
   Short batches keep each transaction short.
@@ -71,8 +70,8 @@ updates nothing. With a minimum of 7 days this is rare.
 
 ## 4. Console
 
-The Audit page gets a "Retention" section: one number field per kind with its default as a hint,
-a Save button, and the time and counts of the last purge.
+The console's "Server settings" page has a "Retention" section: one number field with the default
+as a hint, a Save button, and the time and counts of the last purge.
 
 ## 5. Tests
 

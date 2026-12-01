@@ -64,8 +64,8 @@ set it.
 - A request waits up to 5 s (2 s on macOS) for the reply; on a timeout the program on the device
   gets empty data.
 - The device cuts the reply's data to the device policy `clipboard-text-max-size` before the
-  program reads it, at a character boundary. The clipboard audit record (`type` 1) has `orig_size` (the bytes the viewer sent) and
-  `truncated`. Older devices do not cut.
+  program reads it, at a character boundary. The clipboard audit record (`type` 1) has
+  `orig_size` (the bytes the viewer sent) and `truncated`. Older devices do not cut.
 - The clipboard is plain text in both directions. Viewers offer only the Text format. A device
   ignores an RTF or HTML offer or reply from an older viewer; only text goes on its clipboard.
 - `seq` grows with each offer. The viewer answers a request for an older `seq` with an empty

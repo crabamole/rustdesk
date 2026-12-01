@@ -69,7 +69,7 @@ The transport contract is the file audit's: `nonce` deduplication, an empty body
 ### Client
 
 - `lazy_clipboard::on_reply` tells the connection when a reply matched an open request and held
-  text: the format and the size.
+  text: the size and the original size.
 - The connection then calls `post_clipboard_audit`, beside `post_file_audit`, which has the audit
   URL, `conn_id` and the viewer's details. The hook in `connection.rs` is a thin call.
 

@@ -75,7 +75,7 @@ Before choosing `trustedProxies`, check which address the gateway sees for a cli
 1. Open `https://<host>/ui` and sign in through the IdP.
 2. Promote yourself ([Login and admins](https://github.com/crabamole/rustdesk-charts#login-and-admins)):
    `kubectl exec -n rustdesk deploy/rustdesk-apiserver -- /app/rustdesk-api admin promote <your-email>`.
-3. Review the device policy on the console's Policy page; devices receive it with their heartbeats.
+3. Review the device policy on the console's Device policy page; devices receive it with their heartbeats.
 
 ## 2. Clients
 
