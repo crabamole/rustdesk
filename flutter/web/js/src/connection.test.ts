@@ -790,11 +790,11 @@ describe("Connection", () => {
       expect(sent("clipboard")).toEqual([]);
     });
 
-    it("offers Text and Html when the browser clipboard holds HTML", async () => {
+    it("offers only Text also when the browser clipboard holds HTML", async () => {
       browserClipboard("copied", "<b>copied</b>");
       connectTo(true);
       await conn.offerClipboard();
-      expect(sent("clipboard_offer")).toEqual([{ seq: 1, formats: [0, 2] }]);
+      expect(sent("clipboard_offer")).toEqual([{ seq: 1, formats: [0] }]);
     });
 
     it("offers nothing when the browser clipboard is empty or unchanged", async () => {

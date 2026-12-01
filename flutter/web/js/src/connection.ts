@@ -23,24 +23,16 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
-async function readClipboard(format: message.ClipboardFormat): Promise<string> {
-  const read =
-    format == message.ClipboardFormat.Html
-      ? navigator.clipboard.read().then(async (items) => {
-          const item = items.find((i) => i.types.includes("text/html"));
-          return item ? (await item.getType("text/html")).text() : "";
-        })
-      : navigator.clipboard.readText();
-  return withTimeout(read, CLIPBOARD_READ_TIMEOUT_MS);
+async function readClipboard(): Promise<string> {
+  return withTimeout(navigator.clipboard.readText(), CLIPBOARD_READ_TIMEOUT_MS);
 }
 
-/** The browser clipboard's text, and whether it also holds HTML. */
-async function readLocalClipboard(): Promise<{ text: string; html: boolean }> {
-  if (!navigator.clipboard.read) return { text: await navigator.clipboard.readText(), html: false };
+/** The browser clipboard's text. */
+async function readLocalClipboard(): Promise<string> {
+  if (!navigator.clipboard.read) return navigator.clipboard.readText();
   const items = await navigator.clipboard.read();
   const plain = items.find((i) => i.types.includes("text/plain"));
-  const text = plain ? await (await plain.getType("text/plain")).text() : "";
-  return { text, html: items.some((i) => i.types.includes("text/html")) };
+  return plain ? (await plain.getType("text/plain")).text() : "";
 }
 
 export { loadConfig, getConfigKey, getApiServer };
@@ -807,19 +799,18 @@ export default class Connection {
   async offerClipboard(interactive = false) {
     if (!this.lazyTextClipboard()) return;
     if (!this._clipboardAllowed || this._options["disable-clipboard"]) return;
-    let local;
+    let text;
     try {
-      local = await withTimeout(readLocalClipboard(), LOCAL_READ_TIMEOUT_MS);
+      text = await withTimeout(readLocalClipboard(), LOCAL_READ_TIMEOUT_MS);
     } catch (e) {
       console.debug("Reading the clipboard failed:", e);
       if (interactive) this.showBrowserTip();
       return;
     }
-    if (!local.text || local.text == this._lastClipboard) return;
-    this._lastClipboard = local.text;
+    if (!text || text == this._lastClipboard) return;
+    this._lastClipboard = text;
     this._offerSeq += 1;
     const formats = [message.ClipboardFormat.Text];
-    if (local.html) formats.push(message.ClipboardFormat.Html);
     const clipboard_offer = message.ClipboardOffer.fromPartial({ seq: this._offerSeq, formats });
     this._ws?.sendMessage({ clipboard_offer });
   }
@@ -828,7 +819,7 @@ export default class Connection {
     let text = "";
     if (req.seq == this._offerSeq && this._clipboardAllowed && !this._options["disable-clipboard"]) {
       try {
-        text = await readClipboard(req.format);
+        if (req.format == message.ClipboardFormat.Text) text = await readClipboard();
       } catch (e) {
         console.debug("Reading the clipboard failed:", e);
         this.showBrowserTip();

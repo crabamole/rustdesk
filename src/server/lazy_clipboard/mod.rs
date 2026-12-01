@@ -29,8 +29,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 /// macOS asks for the data on the main thread, which also runs the tray and remote input.
 #[cfg(target_os = "macos")]
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
-const TEXT_FORMATS: [ClipboardFormat; 3] =
-    [ClipboardFormat::Text, ClipboardFormat::Rtf, ClipboardFormat::Html];
+/// Viewer → device is plain text, as device → viewer; RTF and HTML offers of older viewers are ignored.
+const TEXT_FORMATS: [ClipboardFormat; 1] = [ClipboardFormat::Text];
 
 /// Places and removes the lazy entry on the OS clipboard.
 pub trait Provider: Send {
@@ -46,18 +46,16 @@ pub type Fetch = Arc<dyn Fn(ClipboardFormat) -> Option<Vec<u8>> + Send + Sync>;
 /// Viewer text that arrived for an open request (docs/design-clipboard-monitoring.md).
 #[derive(PartialEq)]
 pub struct Arrival {
-    pub format: ClipboardFormat,
     pub size: usize,
     /// Bytes the viewer sent, before the device's size limit cut them.
     pub orig_size: usize,
-    /// The received data (text, RTF or HTML), for the audit export's clipboard content.
+    /// The received text, for the audit export's clipboard content.
     pub data: Vec<u8>,
 }
 
 impl std::fmt::Debug for Arrival {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Arrival")
-            .field("format", &self.format)
             .field("size", &self.size)
             .field("orig_size", &self.orig_size)
             .field("data_len", &self.data.len())
@@ -160,7 +158,7 @@ impl Hub {
             let data = content(reply.clipboard.clone().unwrap_or_default()).unwrap_or_default();
             waiter.tx.send(reply.clipboard.unwrap_or_default()).ok();
             let orig_size = usize::try_from(reply.orig_size).unwrap_or(usize::MAX).max(data.len());
-            return (!data.is_empty()).then(|| Arrival { format: waiter.format, size: data.len(), orig_size, data });
+            return (!data.is_empty()).then(|| Arrival { size: data.len(), orig_size, data });
         }
         None
     }
@@ -393,7 +391,16 @@ mod tests {
         let (mut hub, calls) = fake_hub();
         let (tx, _rx) = unbounded_channel();
         hub.offer(7, tx, offer(1, &[ClipboardFormat::Text, ClipboardFormat::ImagePng, ClipboardFormat::Html]));
-        assert_eq!(calls.lock().unwrap().placed, vec![vec![ClipboardFormat::Text, ClipboardFormat::Html]]);
+        assert_eq!(calls.lock().unwrap().placed, vec![vec![ClipboardFormat::Text]]);
+    }
+
+    #[test]
+    fn an_rtf_or_html_offer_from_an_older_viewer_places_nothing() {
+        let (mut hub, calls) = fake_hub();
+        let (tx, _rx) = unbounded_channel();
+        hub.offer(7, tx, offer(3, &[ClipboardFormat::Rtf, ClipboardFormat::Html]));
+        assert!(calls.lock().unwrap().placed.is_empty());
+        assert!(hub.request(ClipboardFormat::Html).is_none() && hub.request(ClipboardFormat::Text).is_none());
     }
 
     #[test]
@@ -466,7 +473,7 @@ mod tests {
 
     #[test]
     fn the_debug_output_of_an_arrival_leaves_out_the_data() {
-        let a = Arrival { format: ClipboardFormat::Text, size: 6, orig_size: 6, data: b"secret".to_vec() };
+        let a = Arrival { size: 6, orig_size: 6, data: b"secret".to_vec() };
         assert!(!format!("{a:?}").contains("secret"));
     }
 
@@ -475,7 +482,7 @@ mod tests {
         let mut hub = arrival_hub();
         assert_eq!(
             hub.reply(1, reply(1, ClipboardFormat::Text, "hello")),
-            Some(Arrival { format: ClipboardFormat::Text, size: 5, orig_size: 5, data: b"hello".to_vec() })
+            Some(Arrival { size: 5, orig_size: 5, data: b"hello".to_vec() })
         );
         assert_eq!(hub.reply(1, reply(1, ClipboardFormat::Text, "hello")), None);
     }
@@ -498,7 +505,7 @@ mod tests {
             content: hbb_common::compress::compress(b"hello").into(),
             ..Default::default()
         });
-        assert_eq!(hub.reply(1, r), Some(Arrival { format: ClipboardFormat::Text, size: 5, orig_size: 5, data: b"hello".to_vec() }));
+        assert_eq!(hub.reply(1, r), Some(Arrival { size: 5, orig_size: 5, data: b"hello".to_vec() }));
     }
 
     #[test]

@@ -1645,7 +1645,6 @@ impl Connection {
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     fn post_clipboard_audit(&self, arrival: super::lazy_clipboard::Arrival) {
-        use base::message_proto::ClipboardFormat;
         let url = crate::get_audit_server(
             Config::get_option("api-server"),
             Config::get_option("custom-rendezvous-server"),
@@ -1654,18 +1653,13 @@ impl Connection {
         if url.is_empty() {
             return;
         }
-        let format = match arrival.format {
-            ClipboardFormat::Rtf => "rtf",
-            ClipboardFormat::Html => "html",
-            _ => "text",
-        };
         let mut v = json!({
             "id": Config::get_id(),
             "uuid": crate::encode64(hbb_common::get_uuid()),
             "peer_id": self.lr.my_id,
             "conn_id": self.inner.id(),
             "type": FileAuditType::RemoteReceive as i8,
-            "format": format,
+            "format": "text",
             "size": arrival.size,
             "orig_size": arrival.orig_size,
             "truncated": arrival.size < arrival.orig_size,

@@ -6,8 +6,8 @@ use base::message_proto::{
 };
 use hbb_common::log;
 
-const TEXT_FORMATS: [ClipboardFormat; 3] =
-    [ClipboardFormat::Text, ClipboardFormat::Rtf, ClipboardFormat::Html];
+/// The viewer offers plain text only (docs/design-clipboard-on-request.md).
+const TEXT_FORMATS: [ClipboardFormat; 1] = [ClipboardFormat::Text];
 
 /// Whether the device takes clipboard text on request (`lazy_text_clipboard` in its PeerInfo).
 pub fn device_supports(platform_additions: &str) -> bool {

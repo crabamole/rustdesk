@@ -36,8 +36,6 @@ const OWNER_FORMAT: &str = "dyn.com.rustdesk.owner";
 const HOST_OWNER_DATA: [u8; 1] = [0b01];
 
 struct Shared {
-    rtf: UINT,
-    html: UINT,
     owner: UINT,
     offered: Mutex<Vec<ClipboardFormat>>,
     fetch: Fetch,
@@ -45,18 +43,11 @@ struct Shared {
 
 impl Shared {
     fn id(&self, format: ClipboardFormat) -> Option<UINT> {
-        match format {
-            ClipboardFormat::Text => Some(CF_UNICODETEXT),
-            ClipboardFormat::Rtf => Some(self.rtf),
-            ClipboardFormat::Html => Some(self.html),
-            _ => None,
-        }
+        (format == ClipboardFormat::Text).then_some(CF_UNICODETEXT)
     }
 
     fn format(&self, id: UINT) -> Option<ClipboardFormat> {
-        [ClipboardFormat::Text, ClipboardFormat::Rtf, ClipboardFormat::Html]
-            .into_iter()
-            .find(|f| self.id(*f) == Some(id))
+        (id == CF_UNICODETEXT).then_some(ClipboardFormat::Text)
     }
 }
 
@@ -80,8 +71,6 @@ fn register(name: &str) -> ResultType<UINT> {
 impl WindowsProvider {
     pub fn start(fetch: Fetch) -> ResultType<Self> {
         let shared = Arc::new(Shared {
-            rtf: register("Rich Text Format")?,
-            html: register("HTML Format")?,
             owner: register(OWNER_FORMAT)?,
             offered: Mutex::new(Vec::new()),
             fetch,
@@ -224,11 +213,7 @@ unsafe fn render(shared: &Shared, id: UINT) {
         return;
     }
     let Some(data) = (shared.fetch)(format) else { return };
-    let data = match format {
-        ClipboardFormat::Text => win_text::utf16_text(&data),
-        ClipboardFormat::Html => win_text::cf_html(&data),
-        _ => data,
-    };
+    let data = win_text::utf16_text(&data);
     set_data(id, &data);
 }
 

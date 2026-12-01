@@ -11,7 +11,7 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSPasteboard, NSPasteboardItem, NSPasteboardItemDataProvider, NSPasteboardType,
-    NSPasteboardTypeHTML, NSPasteboardTypeRTF, NSPasteboardTypeString,
+    NSPasteboardTypeString,
 };
 use objc2_foundation::{NSArray, NSData, NSString};
 use std::{sync::mpsc, time::Duration};
@@ -57,14 +57,12 @@ fn new_provider(fetch: &Fetch) -> Id<TextProvider> {
 unsafe fn pasteboard_type(format: ClipboardFormat) -> Option<&'static NSPasteboardType> {
     match format {
         ClipboardFormat::Text => Some(NSPasteboardTypeString),
-        ClipboardFormat::Rtf => Some(NSPasteboardTypeRTF),
-        ClipboardFormat::Html => Some(NSPasteboardTypeHTML),
         _ => None,
     }
 }
 
 unsafe fn provide(item: &NSPasteboardItem, r#type: &NSPasteboardType, fetch: &Fetch) {
-    let Some(format) = [ClipboardFormat::Text, ClipboardFormat::Rtf, ClipboardFormat::Html]
+    let Some(format) = [ClipboardFormat::Text]
         .into_iter()
         .find(|f| pasteboard_type(*f).map_or(false, |t| t == r#type))
     else {

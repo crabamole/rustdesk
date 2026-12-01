@@ -30,8 +30,6 @@ x11rb::atom_manager! {
         UTF8_STRING,
         TEXT_PLAIN_UTF8: b"text/plain;charset=utf-8",
         TEXT_PLAIN: b"text/plain",
-        RTF: b"text/rtf",
-        HTML: b"text/html",
         // `RUSTDESK_CLIPBOARD_OWNER_FORMAT`; arboard names the atom after the format.
         OWNER: b"dyn.com.rustdesk.owner",
     }
@@ -154,8 +152,6 @@ fn serve(
 fn targets_of(atoms: &Atoms, format: ClipboardFormat) -> Vec<u32> {
     match format {
         ClipboardFormat::Text => vec![atoms.UTF8_STRING, atoms.TEXT_PLAIN_UTF8, atoms.TEXT_PLAIN],
-        ClipboardFormat::Rtf => vec![atoms.RTF],
-        ClipboardFormat::Html => vec![atoms.HTML],
         _ => vec![],
     }
 }
