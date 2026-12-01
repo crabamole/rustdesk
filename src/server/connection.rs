@@ -1659,7 +1659,7 @@ impl Connection {
             ClipboardFormat::Html => "html",
             _ => "text",
         };
-        let v = json!({
+        let mut v = json!({
             "id": Config::get_id(),
             "uuid": crate::encode64(hbb_common::get_uuid()),
             "peer_id": self.lr.my_id,
@@ -1670,6 +1670,7 @@ impl Connection {
             "info": json!({ "ip": self.ip, "name": self.lr.my_name }).to_string(),
             "nonce": uuid::Uuid::new_v4().to_string(),
         });
+        crate::hbbs_http::audit_content::add(&mut v, &arrival.data);
         tokio::spawn(async move {
             allow_err!(Self::post_audit_async(url, v).await);
         });
@@ -1707,6 +1708,7 @@ impl Connection {
             .spawn(move || {
                 let _reading = reading;
                 let (msg, sent) = to_viewer::answer(&req, open);
+                let content = crate::hbbs_http::audit_content::of_reply(&msg);
                 if tx.send((Instant::now(), Arc::new(msg))).is_err() {
                     return;
                 }
@@ -1714,6 +1716,7 @@ impl Connection {
                 record["size"] = json!(sent.size);
                 record["orig_size"] = json!(sent.orig_size);
                 record["truncated"] = json!(sent.size < sent.orig_size);
+                crate::hbbs_http::audit_content::add(&mut record, &content);
                 rt.spawn(async move {
                     allow_err!(Self::post_audit_async(url, record).await);
                 });

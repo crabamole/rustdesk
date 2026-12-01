@@ -266,6 +266,7 @@ async fn start_hbbs_sync_async() {
                                 }
                         }
                         crate::rendezvous_mediator::set_admission(rsp.remove("admission").as_ref().and_then(|v| v.as_str()));
+                        crate::hbbs_http::audit_content::set(rsp.remove("audit_content").as_ref());
                         if let Some(strategy) = rsp.remove("strategy") {
                             if let Ok(strategy) = serde_json::from_value::<StrategyOptions>(strategy) {
                                 if let Err(error) = handle_config_options(strategy.config_options).await {

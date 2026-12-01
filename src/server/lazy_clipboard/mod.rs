@@ -48,6 +48,8 @@ pub type Fetch = Arc<dyn Fn(ClipboardFormat) -> Option<Vec<u8>> + Send + Sync>;
 pub struct Arrival {
     pub format: ClipboardFormat,
     pub size: usize,
+    /// The received data (text, RTF or HTML), for the audit export's clipboard content.
+    pub data: Vec<u8>,
 }
 
 struct Offer {
@@ -142,9 +144,9 @@ impl Hub {
             w.conn_id == conn_id && w.seq == reply.seq && Some(w.format) == format
         }) {
             let waiter = self.waiters.remove(i);
-            let size = content(reply.clipboard.clone().unwrap_or_default()).map_or(0, |d| d.len());
+            let data = content(reply.clipboard.clone().unwrap_or_default()).unwrap_or_default();
             waiter.tx.send(reply.clipboard.unwrap_or_default()).ok();
-            return (size > 0).then_some(Arrival { format: waiter.format, size });
+            return (!data.is_empty()).then(|| Arrival { format: waiter.format, size: data.len(), data });
         }
         None
     }
@@ -432,7 +434,7 @@ mod tests {
         let mut hub = arrival_hub();
         assert_eq!(
             hub.reply(1, reply(1, ClipboardFormat::Text, "hello")),
-            Some(Arrival { format: ClipboardFormat::Text, size: 5 })
+            Some(Arrival { format: ClipboardFormat::Text, size: 5, data: b"hello".to_vec() })
         );
         assert_eq!(hub.reply(1, reply(1, ClipboardFormat::Text, "hello")), None);
     }
@@ -455,6 +457,6 @@ mod tests {
             content: hbb_common::compress::compress(b"hello").into(),
             ..Default::default()
         });
-        assert_eq!(hub.reply(1, r), Some(Arrival { format: ClipboardFormat::Text, size: 5 }));
+        assert_eq!(hub.reply(1, r), Some(Arrival { format: ClipboardFormat::Text, size: 5, data: b"hello".to_vec() }));
     }
 }
