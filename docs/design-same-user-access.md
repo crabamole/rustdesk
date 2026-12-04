@@ -31,7 +31,7 @@ vouches for both sides. Unattended devices where nobody logs in never get this a
    checks it against the device's registered key, and only then records the session as the
    device's owner session (`peer.owner_session`) together with the key that signed it
    (`peer.owner_pk`). A login without a valid signature still works but sets no owner.
-   One owner per device; the last login wins. Logout or expiry deletes the session, so the
+   One owner per device; the last login wins. Logout, expiry or disabling the user deletes the session, so the
    owner is gone at once. No separate lifetime.
 2. **Decision in the api-server.** The `/api/audit/ref` answer carries `same_user: true` when
    all hold:
