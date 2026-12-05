@@ -1,6 +1,6 @@
 # Design: Device Admission
 
-**Status: phases 1 and 2 (webhook) implemented (not released yet).**
+**Status: phases 1 and 2 (webhook) released in chart 0.14.0.**
 
 ## Problem
 
@@ -172,6 +172,12 @@ desktop builds show the state on the device.
   Clients list devices with `status=1`, so a disabled device also drops out of their lists.
   A disabled device can still connect to other devices. With admission off, a database error
   during the check does not refuse, so a deployment without admission keeps working.
+  Disable and admission stay two flags because they answer different questions. Admission is
+  the gate for new devices: it starts undecided (pending), a webhook may decide it, and it
+  applies only with the switch on. Disable is an administrator's stop for a known device, at
+  any time, with or without the switch. RustDesk Pro uses its one flag for both (its "Disable
+  new devices" setting creates new devices disabled); we keep them apart so that a webhook or
+  a pending state never hides an administrator's disable, and the reverse.
 
 ## Out of Scope
 
