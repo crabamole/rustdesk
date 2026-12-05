@@ -165,6 +165,13 @@ desktop builds show the state on the device.
 - **Client attestation:** a later layer that limits registration to our builds; admission does
   not depend on it.
 - **Charts:** one value sets `DEVICE_ADMISSION` on hbbs and the api-server.
+- **Device disable:** an admin can disable a known device (`peer.status = 0`, RustDesk Pro's
+  device enabled flag) with Pro's `POST /api/devices/{guid}/disable` and `/enable` or the
+  console. hbbs refuses connections to a disabled device at the same check as admission, but
+  with or without `DEVICE_ADMISSION`, and with its own reason ("This device is disabled").
+  Clients list devices with `status=1`, so a disabled device also drops out of their lists.
+  A disabled device can still connect to other devices. With admission off, a database error
+  during the check does not refuse, so a deployment without admission keeps working.
 
 ## Out of Scope
 
