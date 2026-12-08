@@ -46,10 +46,13 @@ Two keys, both normal options (`KEYS_SETTINGS` in `libs/base`), both in the cons
 - `one-way-clipboard-redirection` moves from `KEYS_BUILDIN_SETTINGS` to `KEYS_SETTINGS`, so it
   resolves in the normal order above. A pushed value replaces the installer default. An
   installer that keeps the key in `override-settings` wins over the server, as for every key.
-- Our installer moves the key to `default-settings` = `Y` (`res/custom/rustdesk.json`, signed
-  again into `rustdesk.txt` with the custom-client key and checked with `verify.sh`). A device
-  that has no server value (first start before the first heartbeat, api-server down) stays
-  one-way.
+- Our DC installer (`res/custom/rustdesk.json`, signed into `rustdesk.txt` with the custom-client
+  key and checked with `verify.sh`) does not set the key, so both directions are open unless a
+  policy or the device's own options close it. A device that stored `Y` before keeps it.
+- The DC installer fixes `clipboard-text-max-size` = `4K` in `override-settings`: enough for an
+  error message and its stack trace, about one function of source code per copy. A policy value
+  has no effect on DC devices. The limit counts each copy; the clipboard audit rows show many
+  cut copies in a row.
 - Closing applies at once: the device stops sending offers, and it checks both keys at each
   request and gives an empty reply when the direction is closed. Opening applies to sessions that start after the change: the
   device decides at session start whether the session gets offers, as it decides the clipboard

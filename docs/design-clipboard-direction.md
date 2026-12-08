@@ -1,5 +1,8 @@
 # Design: Server Clipboard Direction Control
 
+Superseded: the direction is now a normal option. See
+[design-clipboard-device-to-viewer.md](design-clipboard-device-to-viewer.md).
+
 ## Problem
 
 In a corporate deployment, data exfiltration via clipboard is a risk. Users connecting

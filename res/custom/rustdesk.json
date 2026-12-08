@@ -1,8 +1,5 @@
 {
   "app-name": "cRustDesk",
-  "default-settings": {
-    "one-way-clipboard-redirection": "Y"
-  },
   "override-settings": {
     "allow-websocket": "Y",
     "direct-server": "N",
@@ -28,6 +25,7 @@
     "allow-auto-update": "N",
     "enable-webrtc": "N",
     "allow-sync-clipboard-between-sessions": "N",
-    "enable-lan-discovery": "N"
+    "enable-lan-discovery": "N",
+    "clipboard-text-max-size": "4K"
   }
 }
