@@ -1,7 +1,8 @@
 # Releases the native clients under the tag <version>, the version in Cargo.toml (<upstream>-<n>).
 # This workflow builds the installers, creates the GitHub Release (and its tag) once all of them
 # exist, then publishes them as an image (installers-image.yml). The web client has its own version
-# and release (web-docker.yml). A dispatch on any branch is a dry run.
+# and release (web-docker.yml). A push or a dispatch on master releases when the tag is missing;
+# a dispatch on another branch, or with the tag present, is a dry run.
 name: Release
 
 on:
@@ -58,7 +59,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/windows-build.yml
     with:
-      sign: ${{ needs.version.outputs.release == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+      sign: ${{ needs.version.outputs.release == 'true' && github.ref == 'refs/heads/master' }}
     secrets: inherit
 
   linux:
@@ -82,7 +83,7 @@ jobs:
       attestations: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      PUBLISH: ${{ needs.version.outputs.release == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+      PUBLISH: ${{ needs.version.outputs.release == 'true' && github.ref == 'refs/heads/master' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -144,7 +145,7 @@ jobs:
 
   installers-image:
     needs: [version, publish]
-    if: needs.version.outputs.release == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: needs.version.outputs.release == 'true' && github.ref == 'refs/heads/master'
     permissions:
       contents: read
       packages: write
