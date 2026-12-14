@@ -72,3 +72,4 @@ flutter/core
 deploy/helm/*/values-*.yaml
 # Local git worktrees
 .worktrees/
+flutter/*.sh

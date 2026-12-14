@@ -207,6 +207,7 @@ class WebHomePage extends StatelessWidget {
     bool isViewCamera = false;
     bool isTerminal = false;
     String? id;
+    var loginMethod = '';
     for (int i = 0; i < args.length; i++) {
       switch (args[i]) {
         case '--connect':
@@ -235,6 +236,9 @@ class WebHomePage extends StatelessWidget {
           id = args[i + 1];
           i++;
           break;
+        case '--request-approval':
+          loginMethod = 'request-approval';
+          break;
         default:
           break;
       }
@@ -243,7 +247,8 @@ class WebHomePage extends StatelessWidget {
       connect(context, id, 
         isFileTransfer: isFileTransfer, 
         isViewCamera: isViewCamera, 
-        isTerminal: isTerminal);
+        isTerminal: isTerminal,
+        loginMethod: loginMethod);
     }
   }
 }

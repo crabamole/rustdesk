@@ -787,7 +787,9 @@ Future<bool?> _openLoginDialog(String? startOp) async {
 
   final loginOptions = List<dynamic>.of(_prefetchedLoginOptions ?? []).obs;
   final loginOptionsError = Rxn<Object>();
-  final loginOptionsInProgress = false.obs;
+  // Our api-server accepts OIDC logins only: wait for the options, as upstream does with
+  // password login hidden.
+  final loginOptionsInProgress = true.obs;
   fetchLoginOptions() async {
     loginOptionsInProgress.value = true;
     try {
@@ -937,6 +939,14 @@ Future<bool?> _openLoginDialog(String? startOp) async {
                   ),
               ],
             );
+          }
+          if (loginOptions.isEmpty) {
+            return Column(children: [
+              if (inProgress)
+                const LinearProgressIndicator()
+              else
+                Text(translate('username-login-disabled-oidc-unavailable')),
+            ]);
           }
           return Offstage(
             offstage: loginOptions.isEmpty,
