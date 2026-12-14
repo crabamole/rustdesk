@@ -1075,7 +1075,10 @@ export default class Connection {
     const chr = table ? table[usbHid] : usbHid;
     if (chr === undefined) return;
     const modifiers: message.ControlKey[] = [];
-    if (LETTER_HIDS.has(usbHid) && lockModes & (1 << 1)) modifiers.push(message.ControlKey.CapsLock);
+    // As native keyboard.rs: a macOS peer turns Caps Lock off on any key without it (Zhuyin then
+    // types digits as symbols), so it goes with every key but Caps Lock (HID 57) itself.
+    const capsKey = LETTER_HIDS.has(usbHid) || (/mac/i.test(platform) && usbHid != 57);
+    if (capsKey && lockModes & (1 << 1)) modifiers.push(message.ControlKey.CapsLock);
     if (NUMPAD_HIDS.has(usbHid) && lockModes & (1 << 2)) modifiers.push(message.ControlKey.NumLock);
     const key_event = message.KeyEvent.fromPartial({ mode: message.KeyboardMode.Map, chr, down, modifiers });
     this._ws?.sendMessage({ key_event });

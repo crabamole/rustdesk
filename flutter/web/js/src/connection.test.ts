@@ -369,6 +369,19 @@ describe("Connection", () => {
       expect(sentKey().modifiers).toEqual([]);
     });
 
+    it("adds Caps Lock to every key but Caps Lock itself for a macOS peer", () => {
+      (conn as any)._peerInfo = { platform: "Mac OS", version: "1.5.5" };
+      conn.inputMapKey(30, 0b10, true);
+      expect(sentKey().modifiers).toEqual([3]);
+      conn.inputMapKey(30, 0, true);
+      expect(sentKey().modifiers).toEqual([]);
+      conn.inputMapKey(57, 0b10, true);
+      expect(sentKey().modifiers).toEqual([]);
+      (conn as any)._peerInfo = { platform: "Windows", version: "1.5.5" };
+      conn.inputMapKey(30, 0b10, true);
+      expect(sentKey().modifiers).toEqual([]);
+    });
+
     it("sends nothing for a key the peer's table lacks", () => {
       (conn as any)._peerInfo = { platform: "Windows", version: "1.5.0" };
       conn.inputMapKey(0x7fff, 0, true);
