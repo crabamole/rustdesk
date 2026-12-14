@@ -88,6 +88,16 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      # As upstream #17560: the windows-2022 image no longer always has unzip, which the Flutter
+      # SDK setup needs.
+      - name: Ensure unzip is available for Flutter
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip --yes --no-progress
+            echo "C:/ProgramData/chocolatey/bin" >> "$GITHUB_PATH"
+          fi
+
       - name: Install flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
