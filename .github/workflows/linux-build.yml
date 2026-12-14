@@ -145,7 +145,11 @@ jobs:
             libxfixes-dev \
             nasm \
             ninja-build \
-            pkg-config
+            pkg-config \
+            meson \
+            libdrm-dev \
+            libegl1-mesa-dev \
+            libgles2-mesa-dev
           # we have libopus compiled by us.
           sudo apt-get remove -y libopus-dev || true
 
@@ -246,7 +250,9 @@ jobs:
 
       - name: Build rustdesk
         run: |
-          cargo build --locked --lib --features hwcodec,flutter,unix-file-copy-paste --release
+          # drm as upstream: DRM capture is built in and off until allow-drm-capture is on.
+          # build.py then builds the pinned libdrmtap and puts it in the deb.
+          cargo build --locked --lib --features hwcodec,flutter,unix-file-copy-paste,drm,drm-wake --release
           rm -rf target/release/deps target/release/build
           export CARGO_INCREMENTAL=0
           export DEB_ARCH=amd64
