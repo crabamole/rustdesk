@@ -335,6 +335,9 @@ function queueKey(before, send) {
   p.finally(() => { if (_keyQueue === p) _keyQueue = null; });
 }
 
+// The login method of the session Flutter adds next; its connection starts with it.
+let pendingLoginMethod = '';
+
 window.setByName = (name, value) => {
   switch (name) {
     case 'remote_id':
@@ -345,11 +348,12 @@ window.setByName = (name, value) => {
       startConn(value).catch(e => console.error('startConn error:', e));
       break;
     case 'session_add_sync':
+      try { pendingLoginMethod = JSON.parse(value).login_method || ''; } catch (e) { pendingLoginMethod = ''; }
       return '';
     case 'session_start': {
       const si = JSON.parse(value);
       console.log('session_start: creating connection for ' + si.id);
-      newConn();
+      newConn()._loginMethod = pendingLoginMethod;
       startConn(si.id).catch(e => console.error('startConn error:', e));
       break;
     }
@@ -651,6 +655,8 @@ function _getByName(name, arg) {
       return curConn?.handleScreenshot(arg) ?? 'No cached screenshot';
     case 'keyboard_mode_supported':
       return curConn?.isKeyboardModeSupported(arg) ? 'true' : '';
+    case 'login_method':
+      return curConn?._loginMethod || '';
     case 'last_audit_note':
       return curConn?._lastAuditNote || '';
     case 'audit_guid':

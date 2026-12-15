@@ -310,6 +310,16 @@ describe("setByName / getByName", () => {
     expect(localStorage.getItem("key")).toBeNull();
   });
 
+  it("starts the session with the login method it was added with, and reports it", () => {
+    (window as any).setByName("session_add_sync", JSON.stringify({ id: "1", login_method: "request-approval" }));
+    (window as any).setByName("session_start", JSON.stringify({ id: "1" }));
+    expect((window as any).curConn._loginMethod).toBe("request-approval");
+    expect((window as any).getByName("login_method")).toBe("request-approval");
+    (window as any).setByName("session_add_sync", JSON.stringify({ id: "1", login_method: "" }));
+    (window as any).setByName("session_start", JSON.stringify({ id: "1" }));
+    expect((window as any).getByName("login_method")).toBe("");
+  });
+
   it("session_add_sync returns empty string", () => {
     const result = (window as any).setByName("session_add_sync", "");
     expect(result).toBe("");

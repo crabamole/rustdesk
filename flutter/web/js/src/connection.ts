@@ -72,6 +72,8 @@ export default class Connection {
   _auditGuid = "";
   _firstFrame: Boolean | undefined;
   _password: Uint8Array | undefined;
+  // As native LoginConfigHandler.login_method: "request-approval" skips the saved password.
+  _loginMethod = "";
   _options: any;
   _videoTestSpeed: number[];
   _unsupportedCodecWarned: boolean | undefined;
@@ -128,7 +130,7 @@ export default class Connection {
     if (!this._options) {
       this._options = globals.getPeers()[id] || {};
     }
-    if (!this._password) {
+    if (!this._password && this._loginMethod != "request-approval") {
       const p = this.getOption("password");
       if (p) {
         try {
@@ -312,7 +314,9 @@ export default class Connection {
       const msg = (await this._ws?.next()) as message.Message;
       if (msg?.hash) {
         this._hash = msg?.hash;
-        if (!this._password)
+        if (this._loginMethod == "request-approval")
+          this.msgbox("wait-remote-accept-nook", "Prompt", "Please wait for the remote side to accept your session request...");
+        else if (!this._password)
           this.msgbox("input-password", "Password Required", "");
         this.login();
       } else if (msg?.test_delay) {

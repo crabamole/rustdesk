@@ -741,6 +741,26 @@ describe("Connection", () => {
     });
   });
 
+  describe("request approval, as native", () => {
+    const requestApproval = () => { (conn as any)._loginMethod = "request-approval"; };
+
+    it("logs in without the saved password and waits for the remote side to accept", async () => {
+      (conn as any)._options = { password: "1,2,3,4" };
+      requestApproval();
+      nextWsResponse = { punch_hole_response: { other_failure: "stop" } };
+      await (conn as any)._start("test-peer");
+      expect((conn as any)._password).toBeUndefined();
+      (conn as any)._ws = mockWs;
+      mockWs.next
+        .mockResolvedValueOnce({ hash: { salt: "s", challenge: "c" } })
+        .mockResolvedValueOnce({ misc: { close_reason: "done" } });
+      await conn.msgLoop();
+      expect(mockWs.sendMessage.mock.calls[0][0].login_request.password?.length ?? 0).toBe(0);
+      expect(globals.msgbox).toHaveBeenCalledWith("wait-remote-accept-nook", "Prompt", "Please wait for the remote side to accept your session request...", false);
+      expect(globals.msgbox).not.toHaveBeenCalledWith("input-password", expect.anything(), expect.anything(), expect.anything());
+    });
+  });
+
   describe("handlePeerInfo", () => {
     it("shows error when no displays", () => {
       conn.handlePeerInfo({ displays: [] } as any);
